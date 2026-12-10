@@ -9,12 +9,12 @@ export function Layout() {
     <div className="shell">
       <a className="skip-link" href="#contenu">Aller au contenu</a>
       <header className="topbar">
-        <NavLink to="/atelier" className="brand">Laboratoire</NavLink>
+        <NavLink to="/" className="brand" end>StudioView</NavLink>
         <nav aria-label="Navigation principale" className="topnav">
-          <NavLink to="/atelier">Atelier</NavLink>
-          <NavLink to="/accrochages">Accrochages</NavLink>
-          <NavLink to="/variantes">Variantes</NavLink>
-          <NavLink to="/ressources">Ressources</NavLink>
+          <NavLink to="/" end>Accueil</NavLink>
+          <NavLink to="/atelier">Œuvres</NavLink>
+          <NavLink to="/presentations">Présentations</NavLink>
+          <NavLink to="/accrochages">Espaces</NavLink>
           <NavLink to="/archives">Archives</NavLink>
         </nav>
         {auth.requiresLogin && session && (

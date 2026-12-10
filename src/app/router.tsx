@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, Link } from 'react-router-dom';
+import { createBrowserRouter, Link } from 'react-router-dom';
 import { LoginPage } from '../features/auth/LoginPage';
 import { AtelierPage } from '../features/artworks/AtelierPage';
 import { ArtworkPage } from '../features/artworks/ArtworkPage';
@@ -18,7 +18,8 @@ export const routes = [
       </RequireAuth>
     ),
     children: [
-      { path: '/', element: <Navigate to="/atelier" replace /> },
+      { path: '/', lazy: async () => ({ Component: (await import('../features/home/HomePage')).HomePage }) },
+      { path: '/presentations', lazy: async () => ({ Component: (await import('../features/home/PresentationsPage')).PresentationsPage }) },
       { path: '/atelier', element: <AtelierPage /> },
       { path: '/oeuvres/:id', element: <ArtworkPage /> },
       { path: '/ressources', element: <ResourcesPage /> },

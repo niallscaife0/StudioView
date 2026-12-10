@@ -353,3 +353,13 @@ test('collection : sauvegarde, rechargement et suppression sans supprimer l’œ
  await page.getByRole('button',{name:'Supprimer la collection',exact:true}).click();await page.getByRole('button',{name:'Confirmer la suppression de la collection'}).click();
  await expect(page.getByRole('button',{name:'Recherche CI',exact:true})).toHaveCount(0);await page.goto('/atelier');await expect(page.locator('.artwork-card')).toContainText('Sculpture fictive CI');
 });
+
+test('accueil et création à partir d’une intention de présentation',async({page})=>{
+ await page.goto('/');await expect(page.getByRole('heading',{name:'Laboratoire spatial'})).toBeVisible();
+ await page.getByRole('link',{name:'Mes présentations'}).click();await expect(page.getByRole('button',{name:'Créer la présentation'})).toBeDisabled();
+ await page.getByRole('link',{name:'Gérer les espaces'}).click();
+ await page.getByRole('button',{name:'Nouvelle salle'}).click();await page.getByLabel('Nom de la salle').fill('Espace intention');await page.getByRole('button',{name:'Créer la salle'}).click();
+ await expect(page.locator('.room-block')).toContainText('Espace intention');
+ await page.goto('/presentations');await page.getByLabel('Intention ou titre').fill('Relations entre les volumes');await page.getByRole('button',{name:'Créer la présentation'}).click();
+ await expect(page).toHaveURL(/\/accrochages\//);await expect(page.locator('.plan-view svg')).toBeVisible();await expect(page.locator('.save-state')).toHaveText('Enregistré');
+});
