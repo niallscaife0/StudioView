@@ -25,12 +25,19 @@ create policy archive_insert on public.spatial_archives for insert to authentica
 create policy archive_delete on public.spatial_archives for delete to authenticated using(owner_id=(select auth.uid()));
 create policy archive_asset_read on public.archive_assets for select to authenticated using(owner_id=(select auth.uid()));
 create policy archive_asset_insert on public.archive_assets for insert to authenticated with check(owner_id=(select auth.uid()));
-create function public.create_spatial_archive(p_id uuid,p_snapshot jsonb) returns void language plpgsql security invoker set search_path='' as $$
+create function public.bind_archive_assets() returns trigger language plpgsql security invoker set search_path='' as $
 begin
- if jsonb_typeof(p_snapshot->'assets') is distinct from 'array' or jsonb_array_length(p_snapshot->'assets')>40 then raise exception 'Médias invalides'; end if;
- insert into public.spatial_archives(id,snapshot) values(p_id,p_snapshot);
- insert into public.archive_assets(archive_id,asset_id) select p_id,(a->>'id')::uuid from jsonb_array_elements(p_snapshot->'assets') a;
+ if jsonb_typeof(new.snapshot->'assets') is distinct from 'array' or jsonb_array_length(new.snapshot->'assets')>40 then raise exception 'Médias invalides'; end if;
+ insert into public.archive_assets(archive_id,asset_id) select new.id,(a->>'id')::uuid from jsonb_array_elements(new.snapshot->'assets') a;
+ return new;
 end $$;
+revoke all on function public.bind_archive_assets() from public,anon;
+grant execute on function public.bind_archive_assets() to authenticated;
+create trigger archive_bind_assets after insert on public.spatial_archives for each row execute function public.bind_archive_assets();
+create function public.create_spatial_archive(p_id uuid,p_snapshot jsonb) returns void language plpgsql security invoker set search_path='' as $
+begin
+ insert into public.spatial_archives(id,snapshot) values(p_id,p_snapshot);
+end $;
 revoke all on function public.create_spatial_archive(uuid,jsonb) from public,anon;
 grant execute on function public.create_spatial_archive(uuid,jsonb) to authenticated;
 -- Les fichiers référencés ne peuvent plus être remplacés ni supprimés via Storage API.
