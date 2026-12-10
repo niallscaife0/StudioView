@@ -11,7 +11,7 @@ concurrency:
 jobs:
   checks:
     if: github.ref == 'refs/heads/develop/v3'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       VITE_DATA_MODE: local
