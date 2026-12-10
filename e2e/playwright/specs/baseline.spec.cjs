@@ -262,3 +262,27 @@ test('comparaison spatiale de deux salles et commandes synchronisées', async ({
   await page.getByRole('tab',{name:'Compositions 2D'}).click();
   await expect(page.getByText(/au moins deux variantes enregistrées/)).toBeVisible();
 });
+
+test('points de vue nommés, sauvegarde explicite et restauration', async ({page}) => {
+  await page.goto('/accrochages');
+  await page.getByRole('button',{name:'Nouvelle salle'}).click();
+  await page.getByLabel('Nom de la salle').fill('Galerie observations');
+  await page.getByRole('button',{name:'Créer la salle'}).click();
+  await page.getByRole('button',{name:'Nouvel accrochage'}).click();
+  await page.getByRole('tab',{name:'Orbitale',exact:true}).click();
+  await page.getByLabel('Nom du point de vue').fill('Observation orbitale');
+  await page.getByRole('button',{name:'Conserver ce point de vue'}).click();
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+  await page.reload();
+  await page.getByRole('button',{name:'Observation orbitale',exact:true}).click();
+  await expect(page.locator('.stage-tag')).toHaveText('Orbitale orthographique');
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+  await page.getByRole('button',{name:'Dupliquer comme variante'}).click();
+  await expect(page.getByRole('tab',{name:'B',exact:true})).toHaveAttribute('aria-selected','true');
+  await page.getByRole('button',{name:'Supprimer le point de vue Observation orbitale'}).click();
+  await page.getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+  await page.getByRole('tab',{name:'A',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Observation orbitale',exact:true})).toBeVisible();
+});
