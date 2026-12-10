@@ -15,6 +15,7 @@ export function Layout() {
           <NavLink to="/accrochages">Accrochages</NavLink>
           <NavLink to="/variantes">Variantes</NavLink>
           <NavLink to="/ressources">Ressources</NavLink>
+          <NavLink to="/archives">Archives</NavLink>
         </nav>
         {auth.requiresLogin && session && (
           <div className="account">

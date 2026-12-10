@@ -145,6 +145,8 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   const [pose, setPose] = useState<CameraPose>(poseRef.current);
   const [pendingLeave, setPendingLeave] = useState<{ kind: 'variant'; id: string } | { kind: 'route' } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [archiveTitle,setArchiveTitle]=useState('');
+  const [archiving,setArchiving]=useState(false);
   const [exporting, setExporting] = useState(false);
   const roomView = useRef<RoomViewHandle>(null);
 
@@ -269,6 +271,13 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
     }
   }
 
+  async function archiveSaved() {
+    if(dirty || archiving) return;
+    setArchiving(true);
+    try { await repo.createArchive(variant.id,archiveTitle.trim() || `${title} — ${variant.name}`); setArchiveTitle(''); toast('success','Proposition archivée.'); }
+    catch(e){toast('error',`Archivage impossible : ${(e as Error).message}`);}
+    finally{setArchiving(false);}
+  }
   async function exportView() {
     if (!roomView.current) return;
     setExporting(true);
@@ -479,6 +488,9 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
         </div>
         <div className="variant-actions">
           <Link className="button" to="/comparaison?mode=spatial">Comparer les variantes</Link>
+          <label>Nom de l’archive<input value={archiveTitle} maxLength={100} onChange={e=>setArchiveTitle(e.target.value)} placeholder={`${title} — ${variant.name}`}/></label>
+          <button type="button" className="button" disabled={dirty || archiving || saveState==='saving'} onClick={()=>void archiveSaved()}>{archiving?'Archivage…':'Archiver la variante enregistrée'}</button>
+          <Link className="button" to="/archives">Consulter les archives</Link>
           {view !== 'plan' ? (
             <button type="button" className="button" onClick={exportView} disabled={exporting}>{exporting ? 'Rendu…' : 'Exporter la vue (PNG)'}</button>
           ) : (
