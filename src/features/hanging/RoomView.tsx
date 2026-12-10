@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useApp } from '../../app/AppContext';
 import type { Artwork, Asset, Placement, Room } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
+import { DEFAULT_ORBIT, orbitFrame, type OrbitState, type SpatialCameraMode } from './cameras';
 import { useBitmaps } from '../assets/imageCache';
 import { assetForPlacement, look, panelSizeCm, walk, type CameraPose } from './geometry';
 
@@ -13,6 +14,8 @@ export interface RoomViewHandle {
 
 interface Props {
   room: Room;
+  mode: SpatialCameraMode;
+  orbitRef: MutableRefObject<OrbitState>;
   placements: Placement[];
   artworks: Artwork[];
   assets: Asset[];
@@ -90,20 +93,22 @@ function disposeObject(o: THREE.Object3D) {
 
 /** Vue immersive à la première personne (Simulation 2,5D) : les photographies sont des panneaux à l'échelle déclarée. */
 export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
-  { room, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
+  { room, mode, orbitRef, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
   ref,
 ) {
   const { repo } = useApp();
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{
-    renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera;
-    shell: THREE.Group; panels: THREE.Group; models: THREE.Group; figure: THREE.Mesh | null; dirty: boolean;
+    renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    shell: THREE.Group; overview: THREE.Group; panels: THREE.Group; models: THREE.Group; figure: THREE.Mesh | null; dirty: boolean;
     textures: Map<string, THREE.Texture>; shadow: THREE.Texture; figureTex: THREE.Texture;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [modelErrors, setModelErrors] = useState<string[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
   const [active, setActive] = useState(false);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const keys = useRef(new Set<string>());
   const stick = useRef({ f: 0, s: 0 });
 
@@ -130,6 +135,11 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     renderer.domElement.className = 'room-canvas';
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
+    const ortho = new THREE.OrthographicCamera(-1,1,1,-1,0.01,400);
+    let aspect = 1;
+    // Visible depuis l'extérieur : sol et arêtes, sans plafond ni murs occultants.
+    const overview = new THREE.Group();
+    scene.add(overview);
     const shell = new THREE.Group();
     const panels = new THREE.Group();
     const models = new THREE.Group();
@@ -137,14 +147,15 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     const light = new THREE.DirectionalLight(0xffffff, 2);
     light.position.set(3, 5, 2);
     scene.add(shell, panels, models, ambient, light);
-    const state = { renderer, scene, camera, shell, panels, models, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
+    const state = { renderer, scene, camera: camera as THREE.PerspectiveCamera | THREE.OrthographicCamera, shell, overview, panels, models, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
     three.current = state;
 
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (width < 2 || height < 2) return;
       renderer.setSize(width, height, false);
-      camera.aspect = width / height;
+      aspect = width / height;
+      camera.aspect = aspect;
       camera.updateProjectionMatrix();
       state.dirty = true;
     });
@@ -159,7 +170,7 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
       const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + stick.current.f;
       const s = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + stick.current.s;
       const turn = (k.has('ArrowLeft') ? 1 : 0) - (k.has('ArrowRight') ? 1 : 0);
-      if (f !== 0 || s !== 0 || turn !== 0) {
+      if (modeRef.current === 'room' && (f !== 0 || s !== 0 || turn !== 0)) {
         let pose = poseRef.current;
         if (turn !== 0) pose = look(pose, turn * 1.6 * dt, 0);
         pose = walk(pose, f, s, dt, roomRef.current, k.has('ShiftLeft') || k.has('ShiftRight'));
@@ -174,8 +185,18 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
           p.eyeCm * M + Math.sin(p.pitch),
           p.zCm * M + Math.cos(p.yaw) * Math.cos(p.pitch),
         );
-        if (state.figure) state.figure.rotation.y = Math.atan2(camera.position.x - state.figure.position.x, camera.position.z - state.figure.position.z);
-        renderer.render(scene, camera);
+        const currentMode = modeRef.current;
+        shell.visible = currentMode === 'room';
+        overview.visible = currentMode !== 'room';
+        if (currentMode === 'room') state.camera = camera;
+        else {
+          const frame = orbitFrame(roomRef.current, aspect, orbitRef.current, currentMode);
+          Object.assign(ortho, { left: frame.left, right: frame.right, top: frame.top, bottom: frame.bottom, far: frame.far });
+          ortho.position.set(...frame.position); ortho.lookAt(...frame.target); ortho.updateProjectionMatrix();
+          state.camera = ortho;
+        }
+        if (state.figure) state.figure.rotation.y = Math.atan2(state.camera.position.x - state.figure.position.x, state.camera.position.z - state.figure.position.z);
+        renderer.render(scene, state.camera);
         state.dirty = false;
       }
       raf = requestAnimationFrame(frame);
@@ -203,7 +224,8 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
 
   useEffect(() => {
     if (three.current) three.current.dirty = true;
-  }, [poseStamp]);
+    keys.current.clear(); stick.current = { f: 0, s: 0 };
+  }, [poseStamp, mode]);
 
   // ---- Coque de la salle : sol, murs, plafond ----
   useEffect(() => {
@@ -211,6 +233,7 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     if (!st) return;
     disposeObject(st.shell);
     st.shell.clear();
+    disposeObject(st.overview); st.overview.clear();
     const L = room.lengthCm * M, W = room.widthCm * M, H = room.heightCm * M;
     const l = LIGHT[room.light];
     const mat = (hex: string, f: number) => new THREE.MeshBasicMaterial({ color: shade(hex, l.room * f, l.tint), side: THREE.BackSide });
@@ -225,6 +248,12 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     const skirt = new THREE.Mesh(new THREE.BoxGeometry(L - 0.002, 0.08, W - 0.002), new THREE.MeshBasicMaterial({ color: shade(room.wallColor, l.room * 0.78, l.tint), side: THREE.BackSide }));
     skirt.position.set(L / 2, 0.04, W / 2);
     st.shell.add(skirt);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(L,W), new THREE.MeshBasicMaterial({ color: room.floorColor, side: THREE.DoubleSide }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(L/2, -0.01, W/2); st.overview.add(floor);
+    const geom = new THREE.BoxGeometry(L,H,W);
+    const edges = new THREE.EdgesGeometry(geom); geom.dispose();
+    const outline = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x929292, transparent:true, opacity:0.65 }));
+    outline.position.set(L/2,H/2,W/2); st.overview.add(outline);
     st.scene.background = shade(room.wallColor, l.room * 0.8);
     st.dirty = true;
   }, [room.lengthCm, room.widthCm, room.heightCm, room.wallColor, room.floorColor, room.light]);
@@ -344,24 +373,26 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
   }), []);
 
   // ---- Interactions : regarder (glisser), marcher (clavier, joystick), sélectionner (clic) ----
-  const drag = useRef<{ x: number; y: number; moved: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; moved: number; pointerId: number } | null>(null);
   function onPointerDown(e: React.PointerEvent) {
-    if ((e.target as HTMLElement).closest('.joystick')) return;
+    if ((e.target as HTMLElement).closest('.joystick, .camera-controls') || drag.current) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { x: e.clientX, y: e.clientY, moved: 0 };
+    drag.current = { x: e.clientX, y: e.clientY, moved: 0, pointerId: e.pointerId };
     host.current?.focus();
   }
   function onPointerMove(e: React.PointerEvent) {
     const d = drag.current;
     const st = three.current;
-    if (!d || !st) return;
+    if (!d || !st || d.pointerId !== e.pointerId) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     d.x = e.clientX; d.y = e.clientY; d.moved += Math.abs(dx) + Math.abs(dy);
-    poseRef.current = look(poseRef.current, -dx * 0.0042, -dy * 0.0042);
+    if (mode === 'room') poseRef.current = look(poseRef.current, -dx * 0.0042, -dy * 0.0042);
+    else if (mode === 'orbit') orbitRef.current = { ...orbitRef.current, yaw: orbitRef.current.yaw - dx * 0.008, pitch: Math.max(0.08,Math.min(Math.PI/2-0.08,orbitRef.current.pitch + dy * 0.008)) };
     st.dirty = true;
   }
   function onPointerUp(e: React.PointerEvent) {
     const d = drag.current;
+    if (d?.pointerId !== e.pointerId) return;
     drag.current = null;
     const st = three.current;
     if (!d || !st || d.moved > 5) return;
@@ -404,22 +435,27 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={() => { drag.current = null; }}
+      onPointerCancel={(e) => { if (drag.current?.pointerId === e.pointerId) drag.current = null; }}
+      onWheel={(e) => { if (mode !== 'room') { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * Math.exp(-e.deltaY*0.001))) }; if (three.current) three.current.dirty = true; } }}
     >
-      <span className="stage-tag">Simulation spatiale</span>
+      <span className="stage-tag">{mode === 'room' ? 'Simulation spatiale' : mode === 'orbit' ? 'Orbitale orthographique' : 'Élévation depuis l’entrée'}</span>
+      {mode !== 'room' && <div className="camera-controls" style={{ position:'absolute', right:12, top:12, display:'flex', gap:4, zIndex:3 }}>
+        {[-1,1].map((d) => <button key={d} type="button" className="button button-small" aria-label={d > 0 ? 'Zoom avant' : 'Zoom arrière'} onClick={() => { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * (d > 0 ? 1.2 : 1/1.2))) }; if (three.current) three.current.dirty = true; }}>{d > 0 ? '+' : '−'}</button>)}
+        <button type="button" className="button button-small" onClick={() => { orbitRef.current = { ...DEFAULT_ORBIT }; if (three.current) three.current.dirty = true; }}>Recadrer</button>
+      </div>}
       {modelsLoading && <span className="stage-status" role="status">Chargement des modèles…</span>}
       {modelErrors[0] && <span className="stage-status stage-error" role="alert">{modelErrors[0]}</span>}
-      {!active && <span className="room-hint">Clique dans la salle, puis flèches ou ZQSD pour te déplacer ; glisse pour regarder autour.</span>}
+      {mode === 'room' && !active && <span className="room-hint">Clique dans la salle, puis flèches ou ZQSD pour te déplacer ; glisse pour regarder autour.</span>}
       {bitmaps.loading && <span className="stage-status" role="status">Chargement des images…</span>}
       {bitmaps.errors[0] && <span className="stage-status stage-error" role="alert">{bitmaps.errors[0]}</span>}
-      <div
+      {mode === 'room' && <div
         className="joystick"
         aria-hidden="true"
         onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); joystick(e, true); }}
         onPointerMove={(e) => e.buttons > 0 || e.pointerType === 'touch' ? joystick(e, true) : undefined}
         onPointerUp={(e) => joystick(e, false)}
         onPointerCancel={(e) => joystick(e, false)}
-      ><span /></div>
+      ><span /></div>}
     </div>
   );
 });

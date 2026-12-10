@@ -14,6 +14,7 @@ import {
   EYE_HEIGHT_DEFAULT, MAX_PLACEMENTS, SILHOUETTE_HEIGHT_DEFAULT, assetForPlacement, clampPlacement, distanceCm, entrancePose,
   formatCm, newPlacement, parseHeightCm, samePlacements, type CameraPose,
 } from './geometry';
+import { DEFAULT_ORBIT, type SpatialCameraMode } from './cameras';
 import { PlanView } from './PlanView';
 import { RoomView, type RoomViewHandle } from './RoomView';
 
@@ -126,9 +127,10 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   const [saved, setSaved] = useState<Placement[]>(variant.placements);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [view, setView] = useState<'plan' | 'room'>('plan');
+  const [view, setView] = useState<'plan' | SpatialCameraMode>('plan');
   const [showFigure, setShowFigure] = useState(false);
   const [figure, setFigure] = useState({ xCm: Math.round(room.lengthCm / 2 - 150), zCm: Math.round(room.widthCm / 2), heightCm: SILHOUETTE_HEIGHT_DEFAULT });
+  const orbitRef = useRef({ ...DEFAULT_ORBIT });
   const poseRef = useRef<CameraPose>(entrancePose(room));
   const [pose, setPose] = useState<CameraPose>(poseRef.current);
   const [pendingLeave, setPendingLeave] = useState<{ kind: 'variant'; id: string } | { kind: 'route' } | null>(null);
@@ -196,7 +198,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
     setSelectedId(p.id);
   }
 
-  function switchView(next: 'plan' | 'room') {
+  function switchView(next: 'plan' | SpatialCameraMode) {
     setPose({ ...poseRef.current }); // la position atteinte en marchant est reportée sur le plan
     setView(next);
   }
@@ -283,6 +285,8 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
         <div className="view-switch" role="tablist" aria-label="Type de vue">
           <button type="button" role="tab" aria-selected={view === 'plan'} className={`tab${view === 'plan' ? ' is-active' : ''}`} onClick={() => switchView('plan')}>Plan</button>
           <button type="button" role="tab" aria-selected={view === 'room'} className={`tab${view === 'room' ? ' is-active' : ''}`} onClick={() => switchView('room')}>Salle</button>
+          <button type="button" role="tab" aria-selected={view === 'orbit'} className={`tab${view === 'orbit' ? ' is-active' : ''}`} onClick={() => switchView('orbit')}>Orbitale</button>
+          <button type="button" role="tab" aria-selected={view === 'elevation'} className={`tab${view === 'elevation' ? ' is-active' : ''}`} onClick={() => switchView('elevation')}>Élévation</button>
         </div>
         <div className="studio-actions">
           <SaveIndicator state={effective} onRetry={() => void save()} />
@@ -308,6 +312,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
               if (!next) return;
               setRoomId(next.id);
               setPlacements((list) => list.map((p) => clampPlacement(p, next)));
+              orbitRef.current = { ...DEFAULT_ORBIT };
               poseRef.current = entrancePose(next, pose.eyeCm);
               setPose({ ...poseRef.current });
               setFigure((f) => ({ ...f, xCm: next.lengthCm / 2, zCm: next.widthCm / 2 }));
@@ -348,7 +353,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
             />
           ) : (
             <RoomView
-              ref={roomView} poseStamp={pose} room={room} placements={placements} artworks={artworks} assets={assets}
+              ref={roomView} mode={view} orbitRef={orbitRef} poseStamp={pose} room={room} placements={placements} artworks={artworks} assets={assets}
               selectedId={selectedId} onSelect={setSelectedId} silhouette={silhouette} poseRef={poseRef}
             />
           )}
@@ -432,7 +437,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
           <button type="button" className="link-button danger-text" onClick={() => setConfirmDelete(true)}>Supprimer</button>
         </div>
         <div className="variant-actions">
-          {view === 'room' ? (
+          {view !== 'plan' ? (
             <button type="button" className="button" onClick={exportView} disabled={exporting}>{exporting ? 'Rendu…' : 'Exporter la vue (PNG)'}</button>
           ) : (
             <span className="muted small">Passe en vue « Salle » pour exporter une image.</span>
