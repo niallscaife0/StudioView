@@ -1,3 +1,4 @@
+import {listPublications,createPublication,revokePublication} from './publications';
 import type { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
 import type { ArtworkCollection } from '../../domain/collections';
 import { createSpatialArchive, type SpatialArchive } from '../../domain/archive';
@@ -44,6 +45,7 @@ export class SupabaseRepository implements Repository {
   private assetCache = new Map<string, StoredAsset>();
 
   constructor(private sb: SupabaseClient, private bucket: string) {}
+  readonly publications = {list:()=>listPublications(this.sb),create:(id:string,expires:string|null)=>createPublication(this.sb,id,expires),revoke:(id:string)=>revokePublication(this.sb,id)};
 
   private async uid(): Promise<string> {
     const { data, error } = await this.sb.auth.getUser();

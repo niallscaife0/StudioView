@@ -10,6 +10,7 @@ import { Layout } from './Layout';
 import { RequireAuth } from './RequireAuth';
 
 export const routes = [
+  { path: '/visite', lazy: async () => ({ Component: (await import('../features/publication/VisitPage')).VisitPage }) },
   { path: '/login', element: <LoginPage /> },
   {
     element: (
@@ -27,6 +28,7 @@ export const routes = [
       { path: '/comparaison', element: <ComparePage /> },
       { path: '/collections', lazy: async () => ({ Component: (await import('../features/artworks/CollectionsPage')).CollectionsPage }) },
       { path: '/variantes', element: <VariantsPage /> },
+      { path: '/partages', lazy: async () => ({ Component: (await import('../features/publication/SharesPage')).SharesPage }) },
       { path: '/archives', lazy: async () => ({ Component: (await import('../features/archives/ArchivesPage')).ArchivesPage }) },
       // Chargées à la demande : la salle 3D (Three.js) ne pèse pas sur le démarrage de l'application.
       { path: '/accrochages', lazy: async () => ({ Component: (await import('../features/hanging/HangingsPage')).HangingsPage }) },

@@ -44,6 +44,7 @@ export type AssetPatch = Partial<Pick<Asset, 'title' | 'artworkId' | 'kind'>>;
 
 /** Couche de persistance. L'interface ne connaît ni IndexedDB ni Supabase. */
 export interface Repository {
+  readonly publications?: import('../domain/publicationRecord').PublicationService;
   readonly mode: 'local' | 'supabase';
 
   listArtworks(): Promise<Artwork[]>;
