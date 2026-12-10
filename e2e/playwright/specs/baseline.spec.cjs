@@ -307,3 +307,39 @@ test('archive spatiale indépendante et consultation en lecture seule', async ({
   await page.getByRole('button',{name:'Confirmer la suppression'}).click();
   await expect(page.getByText('Aucune proposition archivée.')).toBeVisible();
 });
+
+test('archive non vide : dimensions et médias conservés après modification de la source', async ({page}) => {
+  await createArtwork(page);
+  const artworkUrl=page.url();
+  await page.locator('#artwork-height').fill('175');
+  await page.locator('.height-field').getByRole('button',{name:'Enregistrer'}).click();
+  await expect(page.locator('.height-field')).toContainText('Dimension déclarée');
+  await page.locator('.importer input[type=file]').first().setInputFiles({
+    name:'archive-sculpture.png',mimeType:'image/png',
+    buffer:png(100,200,(x,y)=>x>30&&x<70&&y>10?[120,95,70,255]:[0,0,0,0])
+  });
+  await expect(page.locator('.photo-card')).toHaveCount(1);
+  await page.goto('/accrochages');
+  await page.getByRole('button',{name:'Nouvelle salle'}).click();
+  await page.getByLabel('Nom de la salle').fill('Salle archive non vide');
+  await page.getByRole('button',{name:'Créer la salle'}).click();
+  await page.getByRole('button',{name:'Nouvel accrochage'}).click();
+  await page.getByRole('button',{name:'Placer Sculpture fictive CI dans la salle'}).click();
+  await expect(page.getByRole('button',{name:'Archiver la variante enregistrée'})).toBeDisabled();
+  await page.locator('.studio-actions').getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+  await page.getByLabel('Nom de l’archive').fill('Sculpture originale');
+  await page.getByRole('button',{name:'Archiver la variante enregistrée'}).click();
+  await expect(page.getByText('Proposition archivée.',{exact:true})).toBeVisible();
+  await page.goto(artworkUrl);
+  await page.locator('#artwork-height').fill('250');
+  await page.locator('.height-field').getByRole('button',{name:'Enregistrer'}).click();
+  await expect(page.locator('#artwork-height')).toHaveValue('250');
+  await page.goto('/archives');
+  await expect(page.getByRole('heading',{name:'Sculpture originale'})).toBeVisible();
+  await expect(page.getByText('Sculpture fictive CI — 1,75 m',{exact:true})).toBeVisible();
+  await expect(page.locator('.archive-stage .room-canvas')).toBeVisible();
+  await expect(page.locator('.archive-stage [role=alert]')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Sculpture fictive CI — 1,75 m',{exact:true})).toBeVisible();
+});
