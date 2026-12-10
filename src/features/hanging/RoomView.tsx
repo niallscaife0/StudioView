@@ -4,6 +4,7 @@ import { useApp } from '../../app/AppContext';
 import type { MediaReader } from '../../data/mediaReader';
 import type { Artwork, Asset, Placement, Room, SceneLighting } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
+import { configureRenderer, createStudioEnvironment, fitRoomShadow, prepareModelShadows } from './renderQuality';
 import { pinchZoom, stickVector } from './touch';
 import { DEFAULT_ORBIT, orbitFrame, type OrbitState, type SpatialCameraMode } from './cameras';
 import { useBitmaps } from '../assets/imageCache';
@@ -140,10 +141,12 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       return;
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    configureRenderer(renderer);
     el.appendChild(renderer.domElement);
     renderer.domElement.className = 'room-canvas';
     const scene = new THREE.Scene();
+    let environment: THREE.WebGLRenderTarget | null = null;
+    try { environment = createStudioEnvironment(renderer); scene.environment = environment.texture; scene.environmentIntensity = 0.65; } catch { /* Direct lights remain available on limited GPUs. */ }
     const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
     const ortho = new THREE.OrthographicCamera(-1,1,1,-1,0.01,400);
     let aspect = 1;
@@ -155,8 +158,10 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     const models = new THREE.Group();
     const ambient = new THREE.HemisphereLight(0xffffff, 0x777777, 1.5);
     const light = new THREE.DirectionalLight(0xffffff, 2);
-    light.position.set(3, 5, 2);
-    scene.add(shell, panels, models, ambient, light);
+    light.castShadow = true;
+    const shadowSize = Math.min(renderer.capabilities.maxTextureSize, window.matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
+    light.shadow.mapSize.set(shadowSize, shadowSize);
+    scene.add(shell, panels, models, ambient, light, light.target);
     const state = { renderer, scene, camera: camera as THREE.PerspectiveCamera | THREE.OrthographicCamera, shell, overview, panels, models, ambient, light, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
     three.current = state;
 
@@ -222,6 +227,8 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       for (const t of state.textures.values()) t.dispose();
       state.shadow.dispose();
       state.figureTex.dispose();
+      environment?.dispose();
+      light.shadow.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       three.current = null;
@@ -249,9 +256,10 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     st.ambient.intensity = lighting.ambientIntensity;
     st.light.intensity = lighting.directionalIntensity;
     const a = lighting.azimuthDeg * Math.PI / 180, e = lighting.elevationDeg * Math.PI / 180;
-    st.light.position.set(Math.sin(a)*Math.cos(e)*10, Math.sin(e)*10, Math.cos(a)*Math.cos(e)*10);
+    fitRoomShadow(st.light, room.lengthCm*M, room.widthCm*M, room.heightCm*M, a, e);
+    st.scene.environmentIntensity = lighting.ambientIntensity * 0.45;
     st.dirty = true;
-  }, [lighting.ambientIntensity, lighting.directionalIntensity, lighting.azimuthDeg, lighting.elevationDeg]);
+  }, [lighting.ambientIntensity, lighting.directionalIntensity, lighting.azimuthDeg, lighting.elevationDeg, room.lengthCm, room.widthCm, room.heightCm]);
 
   // ---- Coque de la salle : sol, murs, plafond ----
   useEffect(() => {
@@ -262,19 +270,21 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     disposeObject(st.overview); st.overview.clear();
     const L = room.lengthCm * M, W = room.widthCm * M, H = room.heightCm * M;
     const l = LIGHT[room.light];
-    const mat = (hex: string, f: number) => new THREE.MeshBasicMaterial({ color: shade(hex, l.room * f, l.tint), side: THREE.BackSide });
+    const mat = (hex: string, f: number) => new THREE.MeshStandardMaterial({ color: shade(hex, l.room * f, l.tint), roughness: 0.88, metalness: 0, side: THREE.BackSide });
     // Ordre des faces d'une boîte : +x, -x, +y (plafond), -y (sol), +z, -z. Teintes légèrement différentes pour lire les angles.
     const box = new THREE.Mesh(new THREE.BoxGeometry(L, H, W), [
       mat(room.wallColor, 0.9), mat(room.wallColor, 0.94), mat('#ffffff', room.light === 'dark' ? 0.55 : 0.98),
       mat(room.floorColor, 1), mat(room.wallColor, 1), mat(room.wallColor, 0.86),
     ]);
     box.position.set(L / 2, H / 2, W / 2);
+    box.receiveShadow = true;
     st.shell.add(box);
     // Plinthe : fine bande au pied des murs, pour ancrer le sol.
     const skirt = new THREE.Mesh(new THREE.BoxGeometry(L - 0.002, 0.08, W - 0.002), new THREE.MeshBasicMaterial({ color: shade(room.wallColor, l.room * 0.78, l.tint), side: THREE.BackSide }));
     skirt.position.set(L / 2, 0.04, W / 2);
     st.shell.add(skirt);
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(L,W), new THREE.MeshBasicMaterial({ color: room.floorColor, side: THREE.DoubleSide }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(L,W), new THREE.MeshStandardMaterial({ color: room.floorColor, roughness: 0.82, metalness: 0, side: THREE.DoubleSide }));
+    floor.receiveShadow = true;
     floor.rotation.x = -Math.PI / 2; floor.position.set(L/2, -0.01, W/2); st.overview.add(floor);
     const geom = new THREE.BoxGeometry(L,H,W);
     const edges = new THREE.EdgesGeometry(geom); geom.dispose();
@@ -307,7 +317,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       }
       const panel = new THREE.Mesh(
         new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ map, color: map ? shade('#ffffff', l.panel, l.tint) : 0x9a9d9c, transparent: true, alphaTest: 0.02, side: THREE.DoubleSide }),
+        new THREE.MeshBasicMaterial({ toneMapped: false, map, color: map ? shade('#ffffff', l.panel, l.tint) : 0x9a9d9c, transparent: true, alphaTest: 0.02, side: THREE.DoubleSide }),
       );
       panel.position.set(p.xCm * M, (p.elevationCm + size.heightCm / 2) * M, p.zCm * M);
       panel.rotation.y = Math.PI + (p.rotationDeg * Math.PI) / 180;
@@ -358,6 +368,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       root.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(root);
       root.position.y += p.elevationCm * M - bounds.min.y;
+      prepareModelShadows(root);
       root.traverse((n) => { n.userData.placementId = p.id; });
       st.models.add(root);
       st.dirty = true;
