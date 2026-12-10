@@ -106,3 +106,44 @@ test('salles indépendantes et sauvegarde explicite par variante', async ({ page
   await page.getByRole('tab', { name: 'A', exact: true }).click();
   await expect(page.locator('.plan-view svg')).toHaveAttribute('aria-label', /Galerie A/);
 });
+
+// Triangle vertical, géométrie embarquée dans un GLB 2.0 minimal.
+function triangleGlb() {
+  const pos = Buffer.alloc(36);
+  [0,0,0, 1,0,0, 0,1,0].forEach((v,i) => pos.writeFloatLE(v,i*4));
+  const json = Buffer.from(JSON.stringify({
+    asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0}],
+    meshes:[{primitives:[{attributes:{POSITION:0}}]}],
+    buffers:[{byteLength:36}],bufferViews:[{buffer:0,byteOffset:0,byteLength:36,target:34962}],
+    accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,0,0],max:[1,1,0]}]
+  }));
+  const n = Math.ceil(json.length/4)*4;
+  const b = Buffer.alloc(20+n+8+pos.length);
+  b.writeUInt32LE(0x46546c67,0); b.writeUInt32LE(2,4); b.writeUInt32LE(b.length,8);
+  b.writeUInt32LE(n,12); b.writeUInt32LE(0x4e4f534a,16); b.fill(32,20,20+n); json.copy(b,20);
+  b.writeUInt32LE(pos.length,20+n); b.writeUInt32LE(0x004e4942,24+n); pos.copy(b,28+n);
+  return b;
+}
+test('import GLB autonome, persistance et rendu spatial', async ({page}) => {
+  await createArtwork(page);
+  await page.locator('#artwork-height').fill('175');
+  await page.locator('.height-field').getByRole('button',{name:'Enregistrer'}).click();
+  await expect(page.locator('.height-field')).toContainText('Dimension déclarée');
+  await page.getByLabel('Importer un modèle GLB').setInputFiles({name:'triangle.glb',mimeType:'model/gltf-binary',buffer:triangleGlb()});
+  await expect(page.getByText('triangle',{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('triangle',{exact:true})).toBeVisible();
+  await page.goto('/accrochages');
+  await page.getByRole('button',{name:'Nouvelle salle'}).click();
+  await page.getByLabel('Nom de la salle').fill('Galerie GLB');
+  await page.getByRole('button',{name:'Créer la salle'}).click();
+  await page.getByRole('button',{name:'Nouvel accrochage'}).click();
+  await page.getByRole('button',{name:'Placer Sculpture fictive CI dans la salle'}).click();
+  await expect(page.locator('.plan-item')).toHaveCount(1);
+  await page.locator('.studio-actions').getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+  await page.locator('.view-switch .tab').filter({hasText:'Salle'}).click();
+  await expect(page.locator('.room-canvas')).toBeVisible();
+  await expect(page.getByText('Chargement des modèles…')).toHaveCount(0);
+  await expect(page.locator('.room-view [role=alert]')).toHaveCount(0);
+});
