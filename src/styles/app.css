@@ -418,3 +418,17 @@ label { font-size: 0.875rem; }
  .hanging-editor[data-mobile-panel=place] .studio-right{display:none}
  .hanging-editor[data-mobile-panel=adjust] .studio-left{display:none}
 }
+
+/* Contenir les commandes dans la largeur réelle du viewport mobile. */
+@media(max-width:900px){
+ .studio .variant-bar,.studio .variant-actions,.studio .variant-current,.studio .variant-tabs{min-width:0;max-width:100%;flex-wrap:wrap}
+ .studio .variant-actions{width:100%;margin-left:0;display:flex;flex-wrap:wrap}
+ .studio .variant-actions>*{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .studio .variant-actions label{flex:1 1 100%;min-width:0}
+ .studio .variant-actions input{width:100%;min-width:0;max-width:100%}
+ .studio .studio-actions,.studio .breadcrumb,.studio .num-grid,.studio .place-row{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .studio .button,.studio .tab{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+ .studio .num-grid{grid-template-columns:minmax(0,1fr)}
+ .toasts{pointer-events:none;width:min(480px,calc(100% - 2rem))}
+ .toasts button{pointer-events:auto}
+}

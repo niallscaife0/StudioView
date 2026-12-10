@@ -16,13 +16,13 @@ test('diagnostic mobile : géométrie, défilement et hit-test des commandes',as
    const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom,right:r.right}};
    const desc=e=>e?{tag:e.tagName,cls:e.getAttribute('class'),rect:rect(e)}:null;
    const r=el.getBoundingClientRect(),x=Math.max(0,Math.min(innerWidth-1,r.x+r.width/2)),y=Math.max(0,Math.min(innerHeight-1,r.y+r.height/2));
-   return {target:desc(el),hit:desc(document.elementFromPoint(x,y)),stack:document.elementsFromPoint(x,y).slice(0,5).map(desc),containsHit:el.contains(document.elementFromPoint(x,y)),viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY,documentWidth:document.documentElement.scrollWidth,documentHeight:document.documentElement.scrollHeight,visual:visualViewport?{width:visualViewport.width,height:visualViewport.height,offsetTop:visualViewport.offsetTop,offsetLeft:visualViewport.offsetLeft,scale:visualViewport.scale}:null},panels:[...document.querySelectorAll('.studio-bar,.studio-body,.studio-center,.studio-panel,.variant-bar')].map(desc)};
+   return {target:desc(el),hit:desc(document.elementFromPoint(x,y)),stack:document.elementsFromPoint(x,y).slice(0,5).map(desc),containsHit:el.contains(document.elementFromPoint(x,y)),viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY,documentWidth:document.documentElement.scrollWidth,documentHeight:document.documentElement.scrollHeight,visual:visualViewport?{width:visualViewport.width,height:visualViewport.height,offsetTop:visualViewport.offsetTop,offsetLeft:visualViewport.offsetLeft,scale:visualViewport.scale}:null},overflow:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.right>(visualViewport?.width??innerWidth)+2&&getComputedStyle(e).position!=='fixed'}).slice(0,25).map(desc),panels:[...document.querySelectorAll('.studio-bar,.studio-body,.studio-center,.studio-panel,.variant-bar')].map(desc)};
   });
   measurements.push({selector,...data});
  }
  await info.attach('mobile-layout.json',{body:JSON.stringify(measurements,null,2),contentType:'application/json'});
  console.log('MOBILE_LAYOUT '+JSON.stringify(measurements));
- const widths=measurements.map(m=>m.viewport.documentWidth-m.viewport.width);
+ const widths=measurements.map(m=>m.viewport.documentWidth-(m.viewport.visual?.width??m.viewport.width));
  expect(Math.max(...widths)).toBeLessThanOrEqual(2);
  const nav=page.getByRole('navigation',{name:'Espace de travail mobile'});
  await nav.getByRole('button',{name:'Observer',exact:true}).click();
