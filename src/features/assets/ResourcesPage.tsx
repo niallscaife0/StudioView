@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import { useLoad } from '../../app/useLoad';
 import { AssetThumb } from '../../components/AssetThumb';
+import { ModelImporter } from '../../components/ModelImporter';
 import { Importer } from '../../components/Importer';
 import { InlineRename } from '../../components/InlineRename';
 import { useToast } from '../../components/Toast';
@@ -61,16 +62,13 @@ export function ResourcesPage() {
         ))}
       </div>
 
-      {tab === '3d' ? (
-        <p className="empty">L’import de modèles .glb est prévu en V2. Il n’est pas disponible dans cette version.</p>
-      ) : (
-        <>
-          <Importer
+      <>
+          {tab === '3d' ? <ModelImporter artworkId={null} onImported={reload} /> : <Importer
             key={tab}
             target={{ artworkId: null, kind: tab === 'decors' ? 'background' : 'artwork-photo' }}
             label={tab === 'decors' ? 'Importer des photos d’espaces' : 'Importer des images'}
             onImported={reload}
-          />
+          />}
           {list.length === 0 ? (
             <p className="empty">{tab === 'decors' ? 'Aucun décor. Importe la photo d’une salle, d’un mur ou d’un lieu.' : 'Aucune image de sculpture.'}</p>
           ) : (
@@ -81,7 +79,7 @@ export function ResourcesPage() {
                     <th scope="col"><span className="sr-only">Miniature</span></th>
                     <th scope="col">Nom</th>
                     <th scope="col">Type</th>
-                    {tab === 'images' && <th scope="col">Œuvre</th>}
+                    {tab !== 'decors' && <th scope="col">Œuvre</th>}
                     <th scope="col">Taille</th>
                     <th scope="col">Ajoutée le</th>
                     <th scope="col">Utilisée dans</th>
@@ -96,7 +94,7 @@ export function ResourcesPage() {
                         <td><AssetThumb asset={a} className="table-thumb" /></td>
                         <td><InlineRename value={a.title} label="Renommer" onSave={async (t) => { await repo.updateAsset(a.id, { title: t }); reload(); }} /></td>
                         <td>{KIND_LABEL[a.kind]}{a.kind !== 'background' && a.transparency === false && a.kind === 'cutout' ? ' (?)' : ''}</td>
-                        {tab === 'images' && (
+                        {tab !== 'decors' && (
                           <td>
                             <label className="small-field">
                               <span className="sr-only">Œuvre associée à {a.title}</span>
@@ -107,7 +105,7 @@ export function ResourcesPage() {
                             </label>
                           </td>
                         )}
-                        <td className="nowrap">{a.width} × {a.height}, {formatBytes(a.bytes)}</td>
+                        <td className="nowrap">{a.kind !== 'model3d' && `${a.width} × ${a.height}, `}{formatBytes(a.bytes)}</td>
                         <td className="nowrap">{new Date(a.createdAt).toLocaleDateString('fr-BE')}</td>
                         <td>{used === 0 ? <span className="muted">aucune variante</span> : `${used} variante${used > 1 ? 's' : ''}`}</td>
                         <td><button type="button" className="link-button danger-text" onClick={() => del.request(a)}>Supprimer</button></td>
@@ -122,7 +120,6 @@ export function ResourcesPage() {
             <p className="muted">Les images sans œuvre n’apparaissent pas dans le studio. Associe-les à une sculpture, ou <Link to="/atelier">crée l’œuvre</Link> d’abord.</p>
           )}
         </>
-      )}
       {del.element}
     </section>
   );

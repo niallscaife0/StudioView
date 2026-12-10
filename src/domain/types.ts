@@ -7,6 +7,8 @@ export type AssetKind = 'photo' | 'cutout' | 'background' | 'model3d';
 
 export type ImageMime = 'image/jpeg' | 'image/png' | 'image/webp';
 
+export type AssetMime = ImageMime | 'model/gltf-binary';
+
 export interface Artwork {
   id: string;
   title: string;
@@ -21,7 +23,7 @@ export interface Asset {
   /** Œuvre associée ; null pour un décor ou une photo pas encore rattachée. */
   artworkId: string | null;
   kind: AssetKind;
-  mimeType: ImageMime;
+  mimeType: AssetMime;
   bytes: number;
   width: number;
   height: number;

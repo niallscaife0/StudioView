@@ -1,4 +1,4 @@
-import type { Artwork, Asset, AssetKind, ImageMime, LightPreset, Placement, Presentation, Room, Variant, VariantItem } from '../../domain/types';
+import type { Artwork, Asset, AssetKind, AssetMime, LightPreset, Placement, Presentation, Room, Variant, VariantItem } from '../../domain/types';
 import { normalizePlacementScale } from '../../features/hanging/geometry';
 import { parseTransform } from '../../domain/transform';
 
@@ -56,7 +56,7 @@ export const toAsset = (r: AssetRow): Asset & { storagePath: string; thumbPath: 
   id: r.id,
   artworkId: r.artwork_id,
   kind: r.kind,
-  mimeType: r.mime_type as ImageMime,
+  mimeType: r.mime_type as AssetMime,
   bytes: Number(r.bytes),
   width: r.width ?? 0,
   height: r.height ?? 0,
@@ -95,6 +95,7 @@ export const itemsToRpc = (items: VariantItem[]) =>
   items.map((i) => ({ id: i.id, assetId: i.assetId, name: i.name, transform: i.transform, hidden: i.hidden, locked: i.locked }));
 
 export function extensionFor(mime: string): string {
+  if (mime === 'model/gltf-binary') return 'glb';
   if (mime === 'image/png') return 'png';
   if (mime === 'image/webp') return 'webp';
   return 'jpg';

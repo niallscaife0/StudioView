@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import { useLoad } from '../../app/useLoad';
 import { AssetThumb } from '../../components/AssetThumb';
+import { ModelImporter } from '../../components/ModelImporter';
 import { Importer } from '../../components/Importer';
 import { Modal } from '../../components/Modal';
 import { useToast } from '../../components/Toast';
@@ -121,6 +122,11 @@ export function ArtworkPage() {
         )}
       </section>
 
+      <section className="block">
+        <h2>Modèles 3D</h2>
+        <ModelImporter artworkId={artwork.id} onImported={reload} />
+        <ul className="photo-grid">{assets.filter((a) => a.artworkId === artwork.id && a.kind === 'model3d').map((a) => <li key={a.id}><AssetThumb asset={a} className="photo-thumb" /><span>{a.title}</span><button type="button" className="link-button danger-text" onClick={() => del.request(a)}>Supprimer le modèle</button></li>)}</ul>
+      </section>
       <section className="block">
         <div className="block-head">
           <h2>Présentations</h2>

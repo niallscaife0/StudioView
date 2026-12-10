@@ -1,10 +1,10 @@
-import type { Artwork, Asset, AssetKind, ImageMime, LightPreset, Placement, Presentation, Room, Variant, VariantItem } from '../domain/types';
+import type { Artwork, Asset, AssetKind, AssetMime, LightPreset, Placement, Presentation, Room, Variant, VariantItem } from '../domain/types';
 
 export interface NewAssetInput {
   artworkId: string | null;
   kind: AssetKind;
   title: string;
-  mimeType: ImageMime;
+  mimeType: AssetMime;
   width: number;
   height: number;
   transparency: boolean | null;
