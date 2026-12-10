@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useApp } from '../../app/AppContext';
 import type { Artwork, Asset, Placement, Room, SceneLighting } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
+import { pinchZoom, stickVector } from './touch';
 import { DEFAULT_ORBIT, orbitFrame, type OrbitState, type SpatialCameraMode } from './cameras';
 import { useBitmaps } from '../assets/imageCache';
 import { assetForPlacement, look, panelSizeCm, walk, type CameraPose } from './geometry';
@@ -114,6 +115,10 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
   modeRef.current = mode;
   const keys = useRef(new Set<string>());
   const stick = useRef({ f: 0, s: 0 });
+  const stickId=useRef<number|null>(null);
+  const pointers=useRef(new Map<number,{x:number;y:number}>());
+  const [stickVisual,setStickVisual]=useState({f:0,s:0});
+  const [controlsHidden,setControlsHidden]=useState(false);
 
   const used = useMemo(
     () => placements.map((p) => assetForPlacement(p, assets)).filter((a): a is Asset => !!a && a.kind !== 'model3d'),
@@ -229,6 +234,12 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     if (three.current) three.current.dirty = true;
     keys.current.clear(); stick.current = { f: 0, s: 0 };
   }, [poseStamp, mode]);
+  useEffect(()=>{
+    const reset=()=>{keys.current.clear();stick.current={f:0,s:0};stickId.current=null;pointers.current.clear();drag.current=null;setStickVisual({f:0,s:0});};
+    window.addEventListener('blur',reset);document.addEventListener('visibilitychange',reset);
+    return ()=>{window.removeEventListener('blur',reset);document.removeEventListener('visibilitychange',reset);};
+  },[]);
+  useEffect(()=>{pointers.current.clear();drag.current=null;stickId.current=null;setStickVisual({f:0,s:0});},[mode]);
 
   useEffect(() => {
     const st = three.current;
@@ -392,15 +403,27 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
   // ---- Interactions : regarder (glisser), marcher (clavier, joystick), sélectionner (clic) ----
   const drag = useRef<{ x: number; y: number; moved: number; pointerId: number } | null>(null);
   function onPointerDown(e: React.PointerEvent) {
-    if ((e.target as HTMLElement).closest('.joystick, .camera-controls') || drag.current) return;
+    if ((e.target as HTMLElement).closest('.joystick, .camera-controls, .touch-controls-toggle')) return;
+    if(mode==='room' && drag.current)return;
+    if(pointers.current.size>=2)return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pointers.current.size===2){if(drag.current)drag.current.moved=Infinity;return;}
     drag.current = { x: e.clientX, y: e.clientY, moved: 0, pointerId: e.pointerId };
     host.current?.focus();
   }
   function onPointerMove(e: React.PointerEvent) {
     const d = drag.current;
     const st = three.current;
-    if (!d || !st || d.pointerId !== e.pointerId) return;
+    if(!st || !pointers.current.has(e.pointerId))return;
+    if(mode!=='room' && pointers.current.size===2){
+      const a=[...pointers.current.values()];const before=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+      pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});const b=[...pointers.current.values()];
+      orbitRef.current={...orbitRef.current,zoom:pinchZoom(orbitRef.current.zoom,before,Math.hypot(b[0].x-b[1].x,b[0].y-b[1].y))};
+      onOrbitChange?.({...orbitRef.current});st.dirty=true;return;
+    }
+    pointers.current.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if (!d || d.pointerId !== e.pointerId) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     d.x = e.clientX; d.y = e.clientY; d.moved += Math.abs(dx) + Math.abs(dy);
     if (mode === 'room') poseRef.current = look(poseRef.current, -dx * 0.0042, -dy * 0.0042);
@@ -410,6 +433,9 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
   }
   function onPointerUp(e: React.PointerEvent) {
     const d = drag.current;
+    const multi=pointers.current.size>1;
+    pointers.current.delete(e.pointerId);
+    if(multi){const remaining=[...pointers.current.entries()][0];drag.current=remaining?{...remaining[1],pointerId:remaining[0],moved:Infinity}:null;return;}
     if (d?.pointerId !== e.pointerId) return;
     drag.current = null;
     const st = three.current;
@@ -424,11 +450,12 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
   }
 
   function joystick(e: React.PointerEvent<HTMLDivElement>, on: boolean) {
-    if (!on) { stick.current = { f: 0, s: 0 }; return; }
+    if(stickId.current!==e.pointerId)return;
+    if (!on) { stickId.current=null;stick.current = { f: 0, s: 0 };setStickVisual(stick.current); return; }
     const r = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * 2 - 1;
     const y = ((e.clientY - r.top) / r.height) * 2 - 1;
-    stick.current = { f: Math.max(-1, Math.min(1, -y)), s: Math.max(-1, Math.min(1, x)) };
+    stick.current = stickVector(x,y);setStickVisual(stick.current);
   }
 
   if (error) return <div className="room-view"><p className="error-box" role="alert">{error}</p></div>;
@@ -453,7 +480,8 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={(e) => { if (drag.current?.pointerId === e.pointerId) drag.current = null; }}
+      onPointerCancel={(e) => { pointers.current.delete(e.pointerId); if (drag.current?.pointerId === e.pointerId) drag.current = null; }}
+      onLostPointerCapture={(e)=>{pointers.current.delete(e.pointerId);if(drag.current?.pointerId===e.pointerId)drag.current=null;}}
       onWheel={(e) => { if (mode !== 'room') { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * Math.exp(-e.deltaY*0.001))) }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; } }}
     >
       <span className="stage-tag">{mode === 'room' ? 'Simulation spatiale' : mode === 'orbit' ? 'Orbitale orthographique' : 'Élévation depuis l’entrée'}</span>
@@ -466,14 +494,17 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
       {mode === 'room' && !active && <span className="room-hint">Clique dans la salle, puis flèches ou ZQSD pour te déplacer ; glisse pour regarder autour.</span>}
       {bitmaps.loading && <span className="stage-status" role="status">Chargement des images…</span>}
       {bitmaps.errors[0] && <span className="stage-status stage-error" role="alert">{bitmaps.errors[0]}</span>}
-      {mode === 'room' && <div
+      {mode === 'room' && <button type="button" className="touch-controls-toggle button button-small" onClick={()=>{setControlsHidden(v=>!v);stickId.current=null;stick.current={f:0,s:0};setStickVisual({f:0,s:0});}}>{controlsHidden?'Afficher les commandes':'Masquer les commandes'}</button>}
+      {mode === 'room' && !controlsHidden && <div
         className="joystick"
         aria-hidden="true"
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); joystick(e, true); }}
+        onPointerDown={(e) => { e.stopPropagation();if(stickId.current!==null)return;stickId.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId); joystick(e, true); }}
         onPointerMove={(e) => e.buttons > 0 || e.pointerType === 'touch' ? joystick(e, true) : undefined}
         onPointerUp={(e) => joystick(e, false)}
         onPointerCancel={(e) => joystick(e, false)}
-      ><span /></div>}
+        onLostPointerCapture={(e)=>joystick(e,false)}
+      ><span style={{transform:'translate('+stickVisual.s*28+'px,'+(-stickVisual.f*28)+'px)'}} /></div>}
+      {mode==='room' && !controlsHidden && <span className="touch-look-hint">Glisser pour regarder</span>}
     </div>
   );
 });

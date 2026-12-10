@@ -1,0 +1,2 @@
+import {describe,it,expect} from 'vitest';import {pinchZoom,stickVector} from '../src/features/hanging/touch';
+describe('gestes tactiles',()=>{it('zoom par rapport de distances et bornes',()=>{expect(pinchZoom(1,100,200)).toBe(2);expect(pinchZoom(4,100,200)).toBe(5);expect(pinchZoom(1,0,20)).toBe(1);});it('zone morte et vitesse diagonale bornée',()=>{expect(stickVector(.01,.01)).toEqual({f:0,s:0});const v=stickVector(1,-1);expect(Math.hypot(v.f,v.s)).toBeCloseTo(1);});});

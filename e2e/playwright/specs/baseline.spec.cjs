@@ -363,3 +363,11 @@ test('accueil et création à partir d’une intention de présentation',async({
  await page.goto('/presentations');await page.getByLabel('Intention ou titre').fill('Relations entre les volumes');await page.getByRole('button',{name:'Créer la présentation'}).click();
  await expect(page).toHaveURL(/\/accrochages\//);await expect(page.locator('.plan-view svg')).toBeVisible();await expect(page.locator('.save-state')).toHaveText('Enregistré');
 });
+
+test('mobile : commandes tactiles masquables et cadrage après changement de viewport',async({page},testInfo)=>{
+ test.skip(testInfo.project.name!=='mobile-emulated','Contrôles tactiles uniquement');
+ await page.goto('/accrochages');await page.getByRole('button',{name:'Nouvelle salle'}).click();await page.getByLabel('Nom de la salle').fill('Galerie tactile');await page.getByRole('button',{name:'Créer la salle'}).click();await page.getByRole('button',{name:'Nouvel accrochage'}).click();
+ await page.getByRole('tab',{name:'Salle',exact:true}).click();await expect(page.locator('.joystick')).toBeVisible();
+ await page.getByRole('button',{name:'Masquer les commandes'}).click();await expect(page.locator('.joystick')).toHaveCount(0);await page.getByRole('button',{name:'Afficher les commandes'}).click();await expect(page.locator('.joystick')).toBeVisible();
+ await page.getByRole('tab',{name:'Orbitale',exact:true}).click();await page.getByRole('button',{name:'Zoom avant'}).click();await page.setViewportSize({width:780,height:390});await expect(page.locator('.room-canvas')).toBeVisible();await expect(page.locator('.save-state')).toHaveText('Enregistré');
+});
