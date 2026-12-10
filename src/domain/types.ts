@@ -122,12 +122,22 @@ export interface SceneLighting {
   elevationDeg: number;
 }
 
+export interface NamedViewpoint {
+  id: string;
+  name: string;
+  roomId: string;
+  mode: 'room' | 'orbit' | 'elevation' | 'plan';
+  pose: { xCm: number; zCm: number; eyeCm: number; yaw: number; pitch: number };
+  orbit: { yaw: number; pitch: number; zoom: number };
+}
+
 export interface Variant {
   id: string;
   presentationId: string;
   /** Salle propre à la variante ; null/absent = salle historique de la présentation. */
   roomId?: string | null;
   lighting?: SceneLighting | null;
+  viewpoints?: NamedViewpoint[];
   name: string;
   backgroundAssetId: string | null;
   items: VariantItem[];

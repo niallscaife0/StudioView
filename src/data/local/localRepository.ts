@@ -1,3 +1,4 @@
+import { parseViewpoints } from '../../domain/viewpoints';
 import { normalizeLighting } from '../../domain/spatialV3';
 import type { Artwork, Asset, Presentation, Room, Variant } from '../../domain/types';
 import { clampRoom, isHexColor, parsePlacements, ROOM_DEFAULTS } from '../../features/hanging/geometry';
@@ -309,6 +310,7 @@ export class LocalRepository implements Repository {
       presentationId: input.presentationId,
       roomId: input.roomId ?? null,
       lighting: normalizeLighting(input.lighting),
+      viewpoints: parseViewpoints(input.viewpoints),
       name: cleanTitle(input.name, 'Variante'),
       backgroundAssetId: input.backgroundAssetId,
       items: parseItems(input.items),
@@ -328,6 +330,7 @@ export class LocalRepository implements Repository {
       ...v,
       ...patch,
       lighting: normalizeLighting(patch.lighting === undefined ? v.lighting : patch.lighting),
+      viewpoints: parseViewpoints(patch.viewpoints ?? v.viewpoints),
       name: patch.name !== undefined ? cleanTitle(patch.name, v.name) : v.name,
       items: patch.items ? parseItems(patch.items) : v.items,
       placements: patch.placements ? parsePlacements(patch.placements) : v.placements,

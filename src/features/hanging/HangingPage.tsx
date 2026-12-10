@@ -15,6 +15,8 @@ import {
   formatCm, newPlacement, parseHeightCm, samePlacements, type CameraPose,
 } from './geometry';
 import { DEFAULT_ORBIT, type SpatialCameraMode } from './cameras';
+import { MAX_VIEWPOINTS, parseViewpoints } from '../../domain/viewpoints';
+import type { NamedViewpoint } from '../../domain/types';
 import { lightingFromPreset, normalizeLighting, sameLighting } from '../../domain/spatialV3';
 import type { SceneLighting } from '../../domain/types';
 import { PlanView } from './PlanView';
@@ -128,6 +130,9 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   const [lighting, setLighting] = useState<SceneLighting | null>(normalizeLighting(variant.lighting));
   const [savedLighting, setSavedLighting] = useState<SceneLighting | null>(normalizeLighting(variant.lighting));
   const effectiveLighting = lighting ?? lightingFromPreset(room.light);
+  const [viewpoints, setViewpoints] = useState(()=>parseViewpoints(variant.viewpoints));
+  const [savedViewpoints, setSavedViewpoints] = useState(()=>parseViewpoints(variant.viewpoints));
+  const [viewName,setViewName] = useState('');
   const [placements, setPlacements] = useState<Placement[]>(variant.placements);
   const [saved, setSaved] = useState<Placement[]>(variant.placements);
   const [saveState, setSaveState] = useState<SaveState>('saved');
@@ -143,7 +148,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   const [exporting, setExporting] = useState(false);
   const roomView = useRef<RoomViewHandle>(null);
 
-  const dirty = !sameLighting(lighting, savedLighting) || roomId !== savedRoomId || !samePlacements(placements, saved);
+  const dirty = JSON.stringify(viewpoints) !== JSON.stringify(savedViewpoints) || !sameLighting(lighting, savedLighting) || roomId !== savedRoomId || !samePlacements(placements, saved);
   const effective: SaveState = saveState === 'saving' || saveState === 'error' ? saveState : dirty ? 'dirty' : 'saved';
   const selected = placements.find((p) => p.id === selectedId) ?? null;
   const selectedArtwork = selected ? artworks.find((a) => a.id === selected.artworkId) ?? null : null;
@@ -151,7 +156,8 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   const save = useCallback(async (): Promise<boolean> => {
     setSaveState('saving');
     try {
-      const v = await repo.updateVariant(variant.id, { placements, roomId, lighting });
+      const v = await repo.updateVariant(variant.id, { placements, roomId, lighting, viewpoints });
+      setSavedViewpoints(parseViewpoints(v.viewpoints));
       setSavedLighting(normalizeLighting(v.lighting));
       setSavedRoomId(roomId);
       setSaved(v.placements);
@@ -163,7 +169,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
       toast('error', `Non enregistré : ${(e as Error).message}`);
       return false;
     }
-  }, [repo, variant.id, placements, roomId, lighting, toast]);
+  }, [repo, variant.id, placements, roomId, lighting, viewpoints, toast]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -230,12 +236,14 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
         presentationId,
         roomId,
         lighting,
+        viewpoints: viewpoints.map(v=>({...v,id:crypto.randomUUID()})),
         name: nextVariantName(variants.map((x) => x.name)),
         backgroundAssetId: null,
         items: [],
         placements: placements.map((p) => ({ ...p, id: crypto.randomUUID() })),
       });
       toast('success', dirty ? `Variante « ${v.name} » créée à partir de l’état affiché. « ${variant.name} » garde sa dernière version enregistrée.` : `Variante « ${v.name} » créée.`);
+      setSavedViewpoints(viewpoints);
       setSavedLighting(lighting);
       setSavedRoomId(roomId);
       setSaved(placements);
@@ -332,6 +340,21 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
           <h2>Éclairage de la variante</h2>
           {([{key:'ambientIntensity', label:'Ambiance',min:0,max:3,step:0.1},{key:'directionalIntensity',label:'Lumière directionnelle',min:0,max:5,step:0.1},{key:'azimuthDeg',label:'Azimut (°)',min:-180,max:180,step:5},{key:'elevationDeg',label:'Inclinaison (°)',min:0,max:90,step:5}] as const).map((field) => <label key={field.key} className="small-number">{field.label}<input type="range" min={field.min} max={field.max} step={field.step} value={effectiveLighting[field.key]} onChange={(e) => setLighting({...effectiveLighting,[field.key]:Number(e.target.value)})} /><output>{effectiveLighting[field.key]}</output></label>)}
           <button type="button" className="button button-small" onClick={() => setLighting(null)}>Éclairage de la salle</button>
+          <h2>Points de vue</h2>
+          <label>Nom du point de vue<input value={viewName} maxLength={100} onChange={e=>setViewName(e.target.value)}/></label>
+          <button type="button" className="button button-small" disabled={!viewName.trim() || viewpoints.length>=MAX_VIEWPOINTS} onClick={()=>{
+            const v: NamedViewpoint = {id:crypto.randomUUID(),name:viewName.trim(),roomId,mode:view,pose:{...poseRef.current},orbit:{...orbitRef.current}};
+            setViewpoints(list=>[...list,v]);setViewName('');
+          }}>Conserver ce point de vue</button>
+          <ul className="item-list">{viewpoints.map(v=><li key={v.id}>
+            <button type="button" className="button button-small" disabled={v.roomId!==roomId} onClick={()=>{
+              poseRef.current={...v.pose,xCm:Math.min(room.lengthCm-25,Math.max(25,v.pose.xCm)),zCm:Math.min(room.widthCm-25,Math.max(25,v.pose.zCm))};
+              orbitRef.current={...v.orbit};setPose({...poseRef.current});setView(v.mode);
+            }}>{v.name}</button>
+            {v.roomId!==roomId && <span className="muted small">Autre salle</span>}
+            <button type="button" className="link-button" aria-label={'Supprimer le point de vue '+v.name} onClick={()=>setViewpoints(list=>list.filter(x=>x.id!==v.id))}>Supprimer</button>
+          </li>)}</ul>
+          <p className="muted small">Enregistre la variante pour conserver tes points de vue.</p>
           <h2>Repères</h2>
           <label className="check"><input type="checkbox" checked={showFigure} onChange={(e) => setShowFigure(e.target.checked)} /> Silhouette humaine</label>
           {showFigure && (
