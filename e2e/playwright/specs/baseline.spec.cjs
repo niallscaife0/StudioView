@@ -286,3 +286,24 @@ test('points de vue nommés, sauvegarde explicite et restauration', async ({page
   await page.getByRole('tab',{name:'A',exact:true}).click();
   await expect(page.getByRole('button',{name:'Observation orbitale',exact:true})).toBeVisible();
 });
+
+test('archive spatiale indépendante et consultation en lecture seule', async ({page}) => {
+  await page.goto('/accrochages');
+  await page.getByRole('button',{name:'Nouvelle salle'}).click();
+  await page.getByLabel('Nom de la salle').fill('Galerie archive');
+  await page.getByRole('button',{name:'Créer la salle'}).click();
+  await page.getByRole('button',{name:'Nouvel accrochage'}).click();
+  await page.getByLabel('Nom de l’archive').fill('Proposition conservée');
+  await page.getByRole('button',{name:'Archiver la variante enregistrée'}).click();
+  await expect(page.getByText('Proposition archivée.',{exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Consulter les archives'}).click();
+  await expect(page.getByRole('heading',{name:'Proposition conservée'})).toBeVisible();
+  await expect(page.locator('.archive-stage .room-canvas')).toBeVisible();
+  await page.getByRole('tab',{name:'Élévation',exact:true}).click();
+  await expect(page.locator('.archive-stage .stage-tag')).toHaveText('Élévation depuis l’entrée');
+  await page.reload();
+  await expect(page.getByRole('heading',{name:'Proposition conservée'})).toBeVisible();
+  await page.getByRole('button',{name:'Supprimer cette archive'}).click();
+  await page.getByRole('button',{name:'Confirmer la suppression'}).click();
+  await expect(page.getByText('Aucune proposition archivée.')).toBeVisible();
+});
