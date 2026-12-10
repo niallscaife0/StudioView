@@ -230,3 +230,35 @@ test('rotations GLB sur trois axes sauvegardées indépendamment', async ({page}
   await page.locator('.item-name').first().click();
   await expect(page.getByLabel('Rotation X (°)',{exact:true})).toHaveValue('30');
 });
+
+test('comparaison spatiale de deux salles et commandes synchronisées', async ({page}) => {
+  await page.goto('/accrochages');
+  for(const name of ['Comparaison A','Comparaison B']){
+    await page.getByRole('button',{name:'Nouvelle salle'}).click();
+    await page.getByLabel('Nom de la salle').fill(name);
+    await page.getByRole('button',{name:'Créer la salle'}).click();
+    await expect(page.locator('.room-block').filter({hasText:name})).toBeVisible();
+  }
+  await page.locator('.room-block').filter({hasText:'Comparaison A'}).getByRole('button',{name:'Nouvel accrochage'}).click();
+  await page.getByRole('button',{name:'Dupliquer comme variante'}).click();
+  await expect(page.getByRole('tab',{name:'B',exact:true})).toHaveAttribute('aria-selected','true');
+  await page.getByLabel('Salle de la variante').selectOption({label:'Comparaison B'});
+  await page.locator('.studio-actions').getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+  await page.getByRole('link',{name:'Comparer les variantes'}).click();
+  const left=page.getByRole('article',{name:'Variante spatiale gauche'});
+  const right=page.getByRole('article',{name:'Variante spatiale droite'});
+  await expect(left.locator('.facts')).toContainText('Comparaison A');
+  await expect(right.locator('.facts')).toContainText('Comparaison B');
+  await expect(page.locator('.spatial-compare .room-canvas')).toHaveCount(2);
+  await expect(page.getByLabel('Synchroniser les points de vue')).toBeChecked();
+  await left.getByRole('button',{name:'Zoom avant'}).click();
+  await page.getByLabel('Mode',{exact:true}).selectOption('elevation');
+  await expect(left.locator('.stage-tag')).toHaveText('Élévation depuis l’entrée');
+  await expect(right.locator('.stage-tag')).toHaveText('Élévation depuis l’entrée');
+  await page.getByLabel('Synchroniser les points de vue').uncheck();
+  await right.getByRole('button',{name:'Recadrer'}).click();
+  await expect(page.locator('.spatial-compare [role=alert]')).toHaveCount(0);
+  await page.getByRole('tab',{name:'Compositions 2D'}).click();
+  await expect(page.getByText(/au moins deux variantes enregistrées/)).toBeVisible();
+});
