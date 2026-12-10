@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, 
 import * as THREE from 'three';
 import { useApp } from '../../app/AppContext';
 import type { Artwork, Asset, Placement, Room } from '../../domain/types';
+import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
 import { useBitmaps } from '../assets/imageCache';
 import { assetForPlacement, look, panelSizeCm, walk, type CameraPose } from './geometry';
 
@@ -96,16 +97,18 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{
     renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera;
-    shell: THREE.Group; panels: THREE.Group; figure: THREE.Mesh | null; dirty: boolean;
+    shell: THREE.Group; panels: THREE.Group; models: THREE.Group; figure: THREE.Mesh | null; dirty: boolean;
     textures: Map<string, THREE.Texture>; shadow: THREE.Texture; figureTex: THREE.Texture;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [modelErrors, setModelErrors] = useState<string[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
   const [active, setActive] = useState(false);
   const keys = useRef(new Set<string>());
   const stick = useRef({ f: 0, s: 0 });
 
   const used = useMemo(
-    () => placements.map((p) => assetForPlacement(p, assets)).filter((a): a is Asset => !!a),
+    () => placements.map((p) => assetForPlacement(p, assets)).filter((a): a is Asset => !!a && a.kind !== 'model3d'),
     [placements, assets],
   );
   const bitmaps = useBitmaps(repo, used);
@@ -129,8 +132,12 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 400);
     const shell = new THREE.Group();
     const panels = new THREE.Group();
-    scene.add(shell, panels);
-    const state = { renderer, scene, camera, shell, panels, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
+    const models = new THREE.Group();
+    const ambient = new THREE.HemisphereLight(0xffffff, 0x777777, 1.5);
+    const light = new THREE.DirectionalLight(0xffffff, 2);
+    light.position.set(3, 5, 2);
+    scene.add(shell, panels, models, ambient, light);
+    const state = { renderer, scene, camera, shell, panels, models, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
     three.current = state;
 
     const ro = new ResizeObserver(([entry]) => {
@@ -178,6 +185,8 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      disposeModel(models);
+      models.clear();
       disposeObject(scene);
       for (const t of state.textures.values()) t.dispose();
       state.shadow.dispose();
@@ -231,6 +240,7 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     for (const p of placements) {
       const artwork = artworks.find((a) => a.id === p.artworkId);
       const asset = assetForPlacement(p, assets);
+      if (asset?.kind === 'model3d') continue;
       const size = artwork ? panelSizeCm(artwork, asset, p.scale) : null;
       if (!size) continue;
       const w = size.widthCm * M, h = size.heightCm * M;
@@ -271,6 +281,35 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     st.dirty = true;
   }, [placements, artworks, assets, bitmaps.bitmaps, selectedId, silhouette, room.light]);
 
+  // Les volumes sont isolés des panneaux ; chaque chargement possède ses ressources.
+  useEffect(() => {
+    const st = three.current;
+    if (!st) return;
+    let cancelled = false;
+    const entries = placements.flatMap((p) => {
+      const a = assetForPlacement(p, assets);
+      const artwork = artworks.find((w) => w.id === p.artworkId);
+      return a?.kind === 'model3d' && artwork?.heightCm ? [{ p, a, height: artwork.heightCm }] : [];
+    });
+    setModelsLoading(entries.length > 0);
+    setModelErrors([]);
+    void Promise.allSettled(entries.map(async ({ p, a, height }) => {
+      const model = await loadGlb(await (await repo.getAssetBlob(a, 'original')).arrayBuffer());
+      if (cancelled) { disposeModel(model); return; }
+      const root = fitModelToHeight(model, height * M * (p.scale ?? 1));
+      root.position.set(p.xCm * M, p.elevationCm * M, p.zCm * M);
+      root.rotation.y = Math.PI + p.rotationDeg * Math.PI / 180;
+      root.traverse((n) => { n.userData.placementId = p.id; });
+      st.models.add(root);
+      st.dirty = true;
+    })).then((results) => {
+      if (cancelled) return;
+      setModelsLoading(false);
+      setModelErrors(results.flatMap((r,i) => r.status === 'rejected' ? [`Modèle « ${entries[i].a.title} » indisponible : ${String(r.reason)}`] : []));
+    });
+    return () => { cancelled = true; disposeModel(st.models); st.models.clear(); st.dirty = true; };
+  }, [repo, placements, assets, artworks]);
+
   useImperativeHandle(ref, () => ({
     async capture(width: number) {
       const st = three.current;
@@ -292,7 +331,7 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
       st.dirty = true;
       const size = Math.max(12, Math.round(w / 90));
       ctx.font = `500 ${size}px "Archivo Variable", system-ui, sans-serif`;
-      const text = 'Simulation 2,5D';
+      const text = 'Simulation StudioView';
       const pad = Math.round(size * 0.6);
       const tw = ctx.measureText(text).width;
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
@@ -331,7 +370,7 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     const ndc = new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, st.camera);
-    const hit = ray.intersectObjects(st.panels.children, false).find((h) => h.object.userData.placementId);
+    const hit = ray.intersectObjects([...st.panels.children, ...st.models.children], true).find((h) => h.object.userData.placementId);
     onSelect(hit ? (hit.object.userData.placementId as string) : null);
   }
 
@@ -367,7 +406,9 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
       onPointerUp={onPointerUp}
       onPointerCancel={() => { drag.current = null; }}
     >
-      <span className="stage-tag">Simulation 2,5D</span>
+      <span className="stage-tag">Simulation spatiale</span>
+      {modelsLoading && <span className="stage-status" role="status">Chargement des modèles…</span>}
+      {modelErrors[0] && <span className="stage-status stage-error" role="alert">{modelErrors[0]}</span>}
       {!active && <span className="room-hint">Clique dans la salle, puis flèches ou ZQSD pour te déplacer ; glisse pour regarder autour.</span>}
       {bitmaps.loading && <span className="stage-status" role="status">Chargement des images…</span>}
       {bitmaps.errors[0] && <span className="stage-status stage-error" role="alert">{bitmaps.errors[0]}</span>}

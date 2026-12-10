@@ -271,7 +271,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   }
 
   const silhouette = showFigure ? figure : null;
-  const photosOf = (artworkId: string) => assets.filter((a) => a.artworkId === artworkId && (a.kind === 'cutout' || a.kind === 'photo'));
+  const photosOf = (artworkId: string) => assets.filter((a) => a.artworkId === artworkId && (a.kind === 'cutout' || a.kind === 'photo' || a.kind === 'model3d'));
 
   return (
     <div className="studio">
@@ -376,7 +376,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
               <h2>{selectedArtwork.title}</h2>
               <p className="muted small">Hauteur déclarée : {selectedArtwork.heightCm ? formatCm(selectedArtwork.heightCm) : 'non renseignée'}</p>
               {photosOf(selected.artworkId).length > 1 && (
-                <label className="small-field">Photographie
+                <label className="small-field">Représentation
                   <select value={assetForPlacement(selected, assets)?.id ?? ''} onChange={(e) => patch(selected.id, { assetId: e.target.value })}>
                     {photosOf(selected.artworkId).map((ph) => <option key={ph.id} value={ph.id}>{ph.title}</option>)}
                   </select>
@@ -410,7 +410,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
               <button type="button" className="button button-small danger-text" onClick={() => remove(selected.id)}>Retirer de la salle</button>
             </>
           )}
-          <p className="muted small">Dimensions déclarées par toi. La photo n’a pas d’épaisseur : de profil, un panneau devient un trait.</p>
+          <p className="muted small">Dimensions déclarées par toi. Les photos restent des panneaux ; les GLB sont des volumes.</p>
         </aside>
       </div>
 
@@ -500,7 +500,7 @@ function ArtworkRow({ artwork, cover, onPlace, onHeightSaved }: { artwork: Artwo
             <button type="submit" className="button button-small">OK</button>
           </form>
         )}
-        {!cover && <span className="warn-text">Aucune photo importée.</span>}
+        {!cover && <span className="warn-text">Aucune représentation importée.</span>}
       </div>
       <button type="button" className="button button-small" onClick={onPlace} disabled={!canPlace} aria-label={`Placer ${artwork.title} dans la salle`}>Placer</button>
     </li>

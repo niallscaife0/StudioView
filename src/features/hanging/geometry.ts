@@ -55,8 +55,8 @@ export function panelSizeCm(artwork: Pick<Artwork, 'heightCm'>, asset: Pick<Asse
 
 /** Photo utilisée pour un placement : celle choisie, sinon la première détourée, sinon la première photo. */
 export function assetForPlacement(p: Pick<Placement, 'assetId' | 'artworkId'>, assets: Asset[]): Asset | null {
-  const own = assets.filter((a) => a.artworkId === p.artworkId && (a.kind === 'cutout' || a.kind === 'photo'));
-  return own.find((a) => a.id === p.assetId) ?? own.find((a) => a.kind === 'cutout') ?? own[0] ?? null;
+  const own = assets.filter((a) => a.artworkId === p.artworkId && (a.kind === 'cutout' || a.kind === 'photo' || a.kind === 'model3d'));
+  return own.find((a) => a.id === p.assetId) ?? own.find((a) => a.kind === 'cutout') ?? own.find((a) => a.kind === 'photo') ?? own[0] ?? null;
 }
 
 export function normalizeDeg(d: number): number {

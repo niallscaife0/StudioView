@@ -116,6 +116,7 @@ export function PlanView({ room, placements, artworks, assets, selectedId, onSel
           const artwork = artworks.find((a) => a.id === p.artworkId);
           const size = artwork ? panelSizeCm(artwork, assetForPlacement(p, assets), p.scale) : null;
           const w = size?.widthCm ?? 60;
+          const isModel = assetForPlacement(p, assets)?.kind === 'model3d';
           const sel = p.id === selectedId;
           return (
             <g
@@ -137,7 +138,7 @@ export function PlanView({ room, placements, artworks, assets, selectedId, onSel
               <circle r={Math.max(w / 2, 22)} className="plan-hit" />
               {/* Le panneau vu de dessus : un trait de la largeur de l'œuvre ; le petit trait indique la face. */}
               <g transform={`rotate(${-p.rotationDeg})`}>
-                <line x1={-w / 2} y1={0} x2={w / 2} y2={0} className="plan-panel" strokeWidth={font * 0.45} />
+                {isModel ? <rect x={-w / 2} y={-w / 2} width={w} height={w} fill="none" stroke="currentColor" strokeDasharray="5 5" /> : <line x1={-w / 2} y1={0} x2={w / 2} y2={0} className="plan-panel" strokeWidth={font * 0.45} />}
                 <line x1={0} y1={0} x2={0} y2={-font * 1.1} className="plan-face" strokeWidth={font * 0.18} />
               </g>
               <text y={font * 1.6} fontSize={font * 0.85} textAnchor="middle" className="plan-label">
