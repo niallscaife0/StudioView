@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../../app/AppContext';
 import { useLoad } from '../../app/useLoad';
@@ -6,11 +6,13 @@ import type { Artwork, Asset, Presentation, Variant } from '../../domain/types';
 import { ExportDialog } from '../exports/ExportDialog';
 import { StaticComposition } from './StaticComposition';
 
+const SpatialCompare = lazy(() => import('./SpatialCompare').then((m) => ({ default: m.SpatialCompare })));
+
 export function ComparePage() {
   const { repo } = useApp();
   const [params, setParams] = useSearchParams();
   const { data, loading, error, reload } = useLoad(
-    () => Promise.all([repo.listVariants(), repo.listPresentations(), repo.listArtworks(), repo.listAssets()]),
+    () => Promise.all([repo.listVariants(), repo.listPresentations(), repo.listArtworks(), repo.listAssets(), repo.listRooms()]),
     [repo],
   );
   const [exporting, setExporting] = useState<Variant | null>(null);
@@ -23,7 +25,14 @@ export function ComparePage() {
         <button type="button" className="button" onClick={reload}>Réessayer</button>
       </section>
     );
-  const [allVariants, allPresentations, artworks, assets] = data!;
+  const [allVariants, allPresentations, artworks, assets, rooms] = data!;
+  const spatial = allVariants.filter((v) => allPresentations.some((p) => p.id === v.presentationId && p.mode === 'room'));
+  const showSpatial = params.get('mode') === 'spatial' || (params.get('mode') !== '2d' && spatial.length >= 2 && allVariants.length === spatial.length);
+  const tabs = <div className="tabs" role="tablist" aria-label="Type de comparaison">
+    <button type="button" role="tab" aria-selected={!showSpatial} className="tab" onClick={() => setParams({mode:'2d'})}>Compositions 2D</button>
+    <button type="button" role="tab" aria-selected={showSpatial} className="tab" onClick={() => setParams({mode:'spatial'})}>Accrochages 3D</button>
+  </div>;
+  if (showSpatial) return <section className="page page-wide"><h1>Comparer</h1>{tabs}<Suspense fallback={<p role="status">Chargement de la comparaison spatiale…</p>}><SpatialCompare variants={spatial} presentations={allPresentations} rooms={rooms} artworks={artworks} assets={assets}/></Suspense></section>;
   // La comparaison d'accrochages (points de vue) relève de la phase 4 : ici, variantes 2D seulement.
   const presentations = allPresentations.filter((p) => p.mode === '2d');
   const variants = allVariants.filter((v) => presentations.some((p) => p.id === v.presentationId));
@@ -31,6 +40,7 @@ export function ComparePage() {
     return (
       <section className="page">
         <h1>Comparer</h1>
+        {tabs}
         <p className="empty">Il faut au moins deux variantes enregistrées. Dans le studio, utilise « Dupliquer comme variante ».</p>
       </section>
     );
@@ -50,6 +60,7 @@ export function ComparePage() {
   return (
     <section className="page page-wide">
       <h1>Comparer</h1>
+      {tabs}
       <div className="compare">
         {(['left', 'right'] as const).map((side) => {
           const v = side === 'left' ? left : right;

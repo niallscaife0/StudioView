@@ -453,6 +453,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
           <button type="button" className="link-button danger-text" onClick={() => setConfirmDelete(true)}>Supprimer</button>
         </div>
         <div className="variant-actions">
+          <Link className="button" to="/comparaison?mode=spatial">Comparer les variantes</Link>
           {view !== 'plan' ? (
             <button type="button" className="button" onClick={exportView} disabled={exporting}>{exporting ? 'Rendu…' : 'Exporter la vue (PNG)'}</button>
           ) : (

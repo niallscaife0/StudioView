@@ -17,6 +17,7 @@ interface Props {
   mode: SpatialCameraMode;
   lighting: SceneLighting;
   orbitRef: MutableRefObject<OrbitState>;
+  onOrbitChange?: (orbit: OrbitState) => void;
   placements: Placement[];
   artworks: Artwork[];
   assets: Asset[];
@@ -94,7 +95,7 @@ function disposeObject(o: THREE.Object3D) {
 
 /** Vue immersive à la première personne (Simulation 2,5D) : les photographies sont des panneaux à l'échelle déclarée. */
 export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
-  { room, mode, lighting, orbitRef, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
+  { room, mode, lighting, orbitRef, onOrbitChange, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
   ref,
 ) {
   const { repo } = useApp();
@@ -404,6 +405,7 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     d.x = e.clientX; d.y = e.clientY; d.moved += Math.abs(dx) + Math.abs(dy);
     if (mode === 'room') poseRef.current = look(poseRef.current, -dx * 0.0042, -dy * 0.0042);
     else if (mode === 'orbit') orbitRef.current = { ...orbitRef.current, yaw: orbitRef.current.yaw - dx * 0.008, pitch: Math.max(0.08,Math.min(Math.PI/2-0.08,orbitRef.current.pitch + dy * 0.008)) };
+    if (mode === 'orbit') onOrbitChange?.({...orbitRef.current});
     st.dirty = true;
   }
   function onPointerUp(e: React.PointerEvent) {
@@ -452,12 +454,12 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={(e) => { if (drag.current?.pointerId === e.pointerId) drag.current = null; }}
-      onWheel={(e) => { if (mode !== 'room') { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * Math.exp(-e.deltaY*0.001))) }; if (three.current) three.current.dirty = true; } }}
+      onWheel={(e) => { if (mode !== 'room') { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * Math.exp(-e.deltaY*0.001))) }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; } }}
     >
       <span className="stage-tag">{mode === 'room' ? 'Simulation spatiale' : mode === 'orbit' ? 'Orbitale orthographique' : 'Élévation depuis l’entrée'}</span>
       {mode !== 'room' && <div className="camera-controls" style={{ position:'absolute', right:12, top:12, display:'flex', gap:4, zIndex:3 }}>
-        {[-1,1].map((d) => <button key={d} type="button" className="button button-small" aria-label={d > 0 ? 'Zoom avant' : 'Zoom arrière'} onClick={() => { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * (d > 0 ? 1.2 : 1/1.2))) }; if (three.current) three.current.dirty = true; }}>{d > 0 ? '+' : '−'}</button>)}
-        <button type="button" className="button button-small" onClick={() => { orbitRef.current = { ...DEFAULT_ORBIT }; if (three.current) three.current.dirty = true; }}>Recadrer</button>
+        {[-1,1].map((d) => <button key={d} type="button" className="button button-small" aria-label={d > 0 ? 'Zoom avant' : 'Zoom arrière'} onClick={() => { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * (d > 0 ? 1.2 : 1/1.2))) }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>{d > 0 ? '+' : '−'}</button>)}
+        <button type="button" className="button button-small" onClick={() => { orbitRef.current = { ...DEFAULT_ORBIT }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>Recadrer</button>
       </div>}
       {modelsLoading && <span className="stage-status" role="status">Chargement des modèles…</span>}
       {modelErrors[0] && <span className="stage-status stage-error" role="alert">{modelErrors[0]}</span>}
