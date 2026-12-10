@@ -391,3 +391,15 @@ label { font-size: 0.875rem; }
 .intent-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin:24px 0}.intent-card{border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 18%,transparent);border-radius:8px;padding:20px}.intent-card h2{margin-top:0}.intent-card p{min-height:3em}.topnav{flex-wrap:wrap}
 
 .touch-controls-toggle,.touch-look-hint{display:none;position:absolute;z-index:4}.touch-controls-toggle{right:12px;bottom:12px}.touch-look-hint{right:16px;bottom:64px;color:#fff;text-shadow:0 1px 3px #000;background:#0005;border-radius:6px;padding:4px 8px;pointer-events:none;font-size:.75rem}.joystick{z-index:4;user-select:none}.joystick span{pointer-events:none}.room-view .camera-controls{touch-action:manipulation}@media(pointer:coarse){.touch-controls-toggle,.touch-look-hint{display:block}.room-hint{display:none}.joystick{width:88px;height:88px}.room-view{overscroll-behavior:contain}}
+
+/* Mobile : laisser chaque panneau prendre sa hauteur dans le flux, sans recouvrement. */
+@media (max-width:900px){
+ .shell:has(.studio),.shell:has(.studio)>main,.studio{height:auto;min-height:0;max-height:none;overflow:visible}
+ .studio{display:block}
+ .studio-body{display:flex;flex-direction:column;min-width:0;min-height:0;height:auto;overflow:visible}
+ .studio-panel{display:flex;flex-direction:column;min-width:0;height:auto;max-height:none;overflow:visible}
+ .studio-center{order:-1;flex:none;width:100%;height:clamp(240px,55vh,480px);position:relative;overflow:hidden}
+ .studio-bar,.variant-bar{position:static;min-width:0;max-width:100%;height:auto}
+ .studio-bar .view-switch{flex-wrap:wrap;max-width:100%}
+ .topnav{gap:.65rem;max-width:100%}
+}

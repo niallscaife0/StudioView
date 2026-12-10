@@ -68,3 +68,34 @@ jobs:
             e2e/playwright/playwright-report
           if-no-files-found: ignore
           retention-days: 7
+  deploy-recipe:
+    needs: [checks, browsers]
+    if: github.ref == 'refs/heads/recette/v3' && vars.V3_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: studioview-v3-recette
+    concurrency:
+      group: studioview-v3-deploy
+      cancel-in-progress: false
+    env:
+      VITE_DATA_MODE: supabase
+      VITE_SUPABASE_URL: https://tslwqdgpanyocalecnnn.supabase.co
+      VITE_SUPABASE_ANON_KEY: ${{ vars.V3_SUPABASE_PUBLIC_KEY }}
+      VITE_STORAGE_BUCKET: media
+      VITE_ENABLE_SHARING: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify isolated target and public key
+        run: |
+          node -e "const c=JSON.parse(require('fs').readFileSync('wrangler.jsonc','utf8')); if(c.name!=='studioview-v3')process.exit(1);const k=process.env.VITE_SUPABASE_ANON_KEY||'';if(!k.startsWith('sb_publishable_')){const p=JSON.parse(Buffer.from(k.split('.')[1]||'', 'base64url').toString());if(p.role!=='anon'||p.ref!=='tslwqdgpanyocalecnnn')process.exit(1)}"
+      - run: npm ci
+      - run: npm run build
+      - name: Deploy only V3 recipe
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.50.0 deploy --config wrangler.jsonc --name studioview-v3

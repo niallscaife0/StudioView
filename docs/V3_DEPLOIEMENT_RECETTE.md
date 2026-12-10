@@ -15,3 +15,6 @@ Partage : rester désactivé jusqu'à vérification serveur sur deux comptes, je
 Rollback : revenir à une version précédente du seul Worker studioview-v3 ; aucune opération sur studioview.
 
 Recette CI actuelle : https://github.com/niallscaife0/StudioView/actions/runs/48609739540 . Attendre son résultat avant déploiement d'une version validée.
+
+## Automatisation GitHub
+Job deploy-recipe après checks et les deux profils Playwright, uniquement recette/v3 et variable dépôt V3_DEPLOY_ENABLED=true. Créer environnement studioview-v3-recette, limiter branches à recette/v3, configurer secret CLOUDFLARE_API_TOKEN et variables CLOUDFLARE_ACCOUNT_ID et V3_SUPABASE_PUBLIC_KEY dans l'environnement. Activer la variable dépôt seulement après contrôle des droits et de la cible. La clé publique doit appartenir au projet recette; un JWT legacy doit avoir role anon et ref recette. Les clés publishable doivent être vérifiées manuellement. Aucun partage activé. Le token Cloudflare doit être limité au compte concerné; les permissions Worker peuvent couvrir plusieurs workers de ce compte, donc ne pas considérer le nom forcé comme une isolation IAM. Ne jamais donner un token global. Déploiement non activé à ce stade.
