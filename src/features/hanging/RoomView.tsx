@@ -339,7 +339,11 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
       if (cancelled) { disposeModel(model); return; }
       const root = fitModelToHeight(model, height * M * (p.scale ?? 1));
       root.position.set(p.xCm * M, p.elevationCm * M, p.zCm * M);
-      root.rotation.y = Math.PI + p.rotationDeg * Math.PI / 180;
+      // Pivot au centre du volume, puis translation verticale pour conserver la base déclarée.
+      root.rotation.set((p.rotationXDeg ?? 0)*Math.PI/180, Math.PI + p.rotationDeg*Math.PI/180, (p.rotationZDeg ?? 0)*Math.PI/180, 'YXZ');
+      root.updateMatrixWorld(true);
+      const bounds = new THREE.Box3().setFromObject(root);
+      root.position.y += p.elevationCm * M - bounds.min.y;
       root.traverse((n) => { n.userData.placementId = p.id; });
       st.models.add(root);
       st.dirty = true;

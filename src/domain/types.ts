@@ -103,6 +103,8 @@ export interface Placement {
   xCm: number;
   zCm: number;
   rotationDeg: number;
+  rotationXDeg?: number;
+  rotationZDeg?: number;
   /** Hauteur de la base au-dessus du sol (0 = posée au sol). */
   elevationCm: number;
   /** Multiplicateur de représentation ; absent dans les données V2 = 1. */

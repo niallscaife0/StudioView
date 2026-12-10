@@ -10,7 +10,7 @@ export interface RoomRow {
 }
 export interface PlacementRow {
   id: string; artwork_id: string; asset_id: string | null; ordinal: number; x_cm: number | string; z_cm: number | string;
-  rotation_deg: number | string; elevation_cm: number | string; scale?: number | string;
+  rotation_deg: number | string; elevation_cm: number | string; scale?: number | string; rotation_x_deg?: number | string; rotation_z_deg?: number | string;
 }
 export interface AssetRow {
   id: string; artwork_id: string | null; kind: AssetKind; storage_path: string; thumb_path: string;
@@ -33,7 +33,7 @@ export const ROOM_COLS = 'id,title,length_cm,width_cm,height_cm,wall_color,floor
 export const ASSET_COLS = 'id,artwork_id,kind,storage_path,thumb_path,mime_type,bytes,width,height,transparency,title,created_at';
 export const PRESENTATION_COLS = 'id,mode,artwork_id,room_id,title,created_at,updated_at';
 export const VARIANT_COLS =
-  'id,presentation_id,room_id,lighting,name,background_asset_id,note,created_at,updated_at,variant_items(id,asset_id,name,z_index,transform,hidden,locked),placements(id,artwork_id,asset_id,ordinal,x_cm,z_cm,rotation_deg,elevation_cm,scale)';
+  'id,presentation_id,room_id,lighting,name,background_asset_id,note,created_at,updated_at,variant_items(id,asset_id,name,z_index,transform,hidden,locked),placements(id,artwork_id,asset_id,ordinal,x_cm,z_cm,rotation_deg,elevation_cm,scale,rotation_x_deg,rotation_z_deg)';
 
 export const toArtwork = (r: ArtworkRow): Artwork => ({
   id: r.id, title: r.title, heightCm: r.height_cm === null || r.height_cm === undefined ? null : Number(r.height_cm),
@@ -47,11 +47,11 @@ export const toRoom = (r: RoomRow): Room => ({
 
 export const toPlacement = (r: PlacementRow): Placement => ({
   id: r.id, artworkId: r.artwork_id, assetId: r.asset_id, xCm: Number(r.x_cm), zCm: Number(r.z_cm),
-  rotationDeg: Number(r.rotation_deg), elevationCm: Number(r.elevation_cm), scale: normalizePlacementScale(Number(r.scale ?? 1)),
+  rotationDeg: Number(r.rotation_deg), rotationXDeg: Number(r.rotation_x_deg ?? 0), rotationZDeg: Number(r.rotation_z_deg ?? 0), elevationCm: Number(r.elevation_cm), scale: normalizePlacementScale(Number(r.scale ?? 1)),
 });
 
 export const placementsToRpc = (ps: Placement[]) =>
-  ps.map((p) => ({ id: p.id, artworkId: p.artworkId, assetId: p.assetId, xCm: p.xCm, zCm: p.zCm, rotationDeg: p.rotationDeg, elevationCm: p.elevationCm, scale: normalizePlacementScale(p.scale) }));
+  ps.map((p) => ({ id: p.id, artworkId: p.artworkId, assetId: p.assetId, xCm: p.xCm, zCm: p.zCm, rotationDeg: p.rotationDeg, rotationXDeg: p.rotationXDeg ?? 0, rotationZDeg: p.rotationZDeg ?? 0, elevationCm: p.elevationCm, scale: normalizePlacementScale(p.scale) }));
 
 export const toAsset = (r: AssetRow): Asset & { storagePath: string; thumbPath: string } => ({
   id: r.id,

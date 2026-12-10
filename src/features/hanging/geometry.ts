@@ -60,6 +60,7 @@ export function assetForPlacement(p: Pick<Placement, 'assetId' | 'artworkId'>, a
 }
 
 export function normalizeDeg(d: number): number {
+  if (!Number.isFinite(d)) return 0;
   let r = ((d % 360) + 360) % 360;
   if (r > 180) r -= 360;
   return Math.round(r * 10) / 10;
@@ -78,6 +79,8 @@ export function clampPlacement(p: Placement, room: Pick<Room, 'lengthCm' | 'widt
     xCm: Math.round(c.x),
     zCm: Math.round(c.z),
     rotationDeg: normalizeDeg(p.rotationDeg),
+    rotationXDeg: normalizeDeg(p.rotationXDeg ?? 0),
+    rotationZDeg: normalizeDeg(p.rotationZDeg ?? 0),
     elevationCm: Math.round(clamp(p.elevationCm || 0, 0, room.heightCm)),
   };
 }
@@ -108,6 +111,8 @@ export function parsePlacements(raw: unknown): Placement[] {
       xCm: num(o.xCm),
       zCm: num(o.zCm),
       rotationDeg: normalizeDeg(num(o.rotationDeg)),
+      rotationXDeg: normalizeDeg(num(o.rotationXDeg)),
+      rotationZDeg: normalizeDeg(num(o.rotationZDeg)),
       elevationCm: Math.max(0, num(o.elevationCm)),
       scale: normalizePlacementScale(o.scale),
     });
@@ -120,7 +125,7 @@ export function samePlacements(a: Placement[], b: Placement[]): boolean {
     a.length === b.length &&
     a.every((p, i) => {
       const q = b[i];
-      return p.id === q.id && p.artworkId === q.artworkId && p.assetId === q.assetId && p.xCm === q.xCm && p.zCm === q.zCm && p.rotationDeg === q.rotationDeg && p.elevationCm === q.elevationCm && normalizePlacementScale(p.scale) === normalizePlacementScale(q.scale);
+      return p.id === q.id && p.artworkId === q.artworkId && p.assetId === q.assetId && p.xCm === q.xCm && p.zCm === q.zCm && p.rotationDeg === q.rotationDeg && (p.rotationXDeg ?? 0) === (q.rotationXDeg ?? 0) && (p.rotationZDeg ?? 0) === (q.rotationZDeg ?? 0) && p.elevationCm === q.elevationCm && normalizePlacementScale(p.scale) === normalizePlacementScale(q.scale);
     })
   );
 }

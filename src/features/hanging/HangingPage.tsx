@@ -410,6 +410,11 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
                 <label htmlFor="rot">Orientation <output htmlFor="rot">{selected.rotationDeg}°</output></label>
                 <input id="rot" type="range" min={-180} max={180} step={5} value={selected.rotationDeg} onChange={(e) => patch(selected.id, { rotationDeg: Number(e.target.value) })} />
               </div>
+              {assetForPlacement(selected, assets)?.kind === 'model3d' && <>
+                <label className="small-number">Rotation X (°)<input type="number" min={-180} max={180} step={5} value={selected.rotationXDeg ?? 0} onChange={(e) => patch(selected.id, { rotationXDeg: e.target.valueAsNumber })} /></label>
+                <label className="small-number">Rotation Z (°)<input type="number" min={-180} max={180} step={5} value={selected.rotationZDeg ?? 0} onChange={(e) => patch(selected.id, { rotationZDeg: e.target.valueAsNumber })} /></label>
+                <button type="button" className="button button-small" onClick={() => patch(selected.id, { rotationDeg: 0, rotationXDeg: 0, rotationZDeg: 0 })}>Réinitialiser les rotations</button>
+              </>}
               <div className="slider">
                 <label htmlFor="placement-scale">Échelle du placement <output>{(selected.scale ?? 1).toFixed(2)}×</output></label>
                 <input id="placement-scale" type="number" min={0.1} max={10} step={0.05} value={selected.scale ?? 1} onChange={(e) => { if (e.target.valueAsNumber > 0) patch(selected.id, { scale: e.target.valueAsNumber }); }} />
