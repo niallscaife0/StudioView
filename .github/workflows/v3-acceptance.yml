@@ -1,0 +1,70 @@
+name: StudioView V3 full acceptance
+on:
+  push:
+    branches: [recette/v3]
+  workflow_dispatch:
+permissions:
+  contents: read
+# Pas de groupe concurrency : chaque recette déclenchée reste indépendante.
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/develop/v3' || github.ref == 'refs/heads/recette/v3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VITE_DATA_MODE: local
+      VITE_SUPABASE_URL: ''
+      VITE_SUPABASE_ANON_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+  browsers:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop, mobile-emulated]
+    env:
+      VITE_DATA_MODE: local
+      VITE_SUPABASE_URL: ''
+      VITE_SUPABASE_ANON_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: v3-dist
+          path: dist/
+      - name: Install isolated Playwright test runner
+        run: npm install --prefix e2e/playwright --no-package-lock --ignore-scripts --no-audit --no-fund
+      - name: Install Chromium
+        run: npx --prefix e2e/playwright playwright install --with-deps chromium
+      - name: Run browser tests
+        working-directory: e2e/playwright
+        run: npm test -- --project=${{ matrix.profile }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v3-browser-results-${{ matrix.profile }}
+          path: |
+            e2e/playwright/test-results
+            e2e/playwright/playwright-report
+          if-no-files-found: ignore
+          retention-days: 7

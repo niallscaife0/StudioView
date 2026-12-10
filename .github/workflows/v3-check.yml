@@ -1,4 +1,4 @@
-name: StudioView V3 checks
+name: StudioView V3 quick checks
 on:
   push:
     branches: [develop/v3]
@@ -6,13 +6,13 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: studioview-v3-${{ github.ref }}
+  group: studioview-v3-quick-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   checks:
     if: github.ref == 'refs/heads/develop/v3'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
     env:
       VITE_DATA_MODE: local
       VITE_SUPABASE_URL: ''
@@ -25,19 +25,3 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - name: Install isolated Playwright test runner
-        run: npm install --prefix e2e/playwright --no-package-lock --ignore-scripts --no-audit --no-fund
-      - name: Install Chromium
-        run: npx --prefix e2e/playwright playwright install --with-deps chromium
-      - name: Run browser tests
-        working-directory: e2e/playwright
-        run: npm test
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: v3-browser-results
-          path: |
-            e2e/playwright/test-results
-            e2e/playwright/playwright-report
-          if-no-files-found: ignore
-          retention-days: 7
