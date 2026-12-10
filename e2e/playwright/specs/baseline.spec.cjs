@@ -84,3 +84,25 @@ test('échelle indépendante, sauvegarde explicite et variantes', async ({ page 
   await page.goto(artworkUrl);
   await expect(page.locator('#artwork-height')).toHaveValue('175');
 });
+
+test('salles indépendantes et sauvegarde explicite par variante', async ({ page }) => {
+  await page.goto('/accrochages');
+  for (const title of ['Galerie A', 'Galerie B']) {
+    await page.getByRole('button', { name: 'Nouvelle salle' }).click();
+    await page.getByLabel('Nom de la salle').fill(title);
+    await page.getByRole('button', { name: 'Créer la salle' }).click();
+    await expect(page.locator('.room-block').filter({ hasText: title })).toBeVisible();
+  }
+  await page.locator('.room-block').filter({ hasText: 'Galerie A' }).getByRole('button', { name: 'Nouvel accrochage' }).click();
+  await expect(page.locator('.plan-view svg')).toBeVisible();
+  await page.getByRole('button', { name: 'Dupliquer comme variante' }).click();
+  await expect(page.getByRole('tab', { name: 'B', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.getByLabel('Salle de la variante').selectOption({ label: 'Galerie B' });
+  await expect(page.locator('.plan-view svg')).toHaveAttribute('aria-label', /Galerie B/);
+  await page.locator('.studio-actions').getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+  await page.reload();
+  await expect(page.locator('.plan-view svg')).toHaveAttribute('aria-label', /Galerie B/);
+  await page.getByRole('tab', { name: 'A', exact: true }).click();
+  await expect(page.locator('.plan-view svg')).toHaveAttribute('aria-label', /Galerie A/);
+});
