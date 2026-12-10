@@ -148,7 +148,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   const [exporting, setExporting] = useState(false);
   const roomView = useRef<RoomViewHandle>(null);
 
-  const dirty = JSON.stringify(viewpoints) !== JSON.stringify(savedViewpoints) || !sameLighting(lighting, savedLighting) || roomId !== savedRoomId || !samePlacements(placements, saved);
+  const dirty = JSON.stringify(parseViewpoints(viewpoints)) !== JSON.stringify(parseViewpoints(savedViewpoints)) || !sameLighting(lighting, savedLighting) || roomId !== savedRoomId || !samePlacements(placements, saved);
   const effective: SaveState = saveState === 'saving' || saveState === 'error' ? saveState : dirty ? 'dirty' : 'saved';
   const selected = placements.find((p) => p.id === selectedId) ?? null;
   const selectedArtwork = selected ? artworks.find((a) => a.id === selected.artworkId) ?? null : null;
@@ -157,7 +157,9 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
     setSaveState('saving');
     try {
       const v = await repo.updateVariant(variant.id, { placements, roomId, lighting, viewpoints });
-      setSavedViewpoints(parseViewpoints(v.viewpoints));
+      const persistedViewpoints = parseViewpoints(v.viewpoints);
+      setSavedViewpoints(persistedViewpoints);
+      setViewpoints(persistedViewpoints);
       setSavedLighting(normalizeLighting(v.lighting));
       setSavedRoomId(roomId);
       setSaved(v.placements);
