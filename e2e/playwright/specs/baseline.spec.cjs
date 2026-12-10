@@ -167,3 +167,30 @@ test('quatre vues sans changement de composition ni sauvegarde implicite', async
   await expect(page.locator('.plan-view svg')).toBeVisible();
   await expect(page.locator('.save-state')).toHaveText('Enregistré');
 });
+
+test('éclairage indépendant et persistance explicite', async ({page}) => {
+  await page.goto('/accrochages');
+  await page.getByRole('button',{name:'Nouvelle salle'}).click();
+  await page.getByLabel('Nom de la salle').fill('Galerie lumière');
+  await page.getByRole('button',{name:'Créer la salle'}).click();
+  await page.getByRole('button',{name:'Nouvel accrochage'}).click();
+  const ambient = page.getByRole('slider',{name:/Ambiance/});
+  await expect(ambient).toHaveValue('0.6');
+  await ambient.fill('1.5');
+  await page.locator('.studio-actions').getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+  await page.reload();
+  await expect(ambient).toHaveValue('1.5');
+  await page.getByRole('button',{name:'Dupliquer comme variante'}).click();
+  await expect(page.getByRole('tab',{name:'B',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(ambient).toHaveValue('1.5');
+  await page.getByRole('button',{name:'Éclairage de la salle'}).click();
+  await expect(ambient).toHaveValue('0.6');
+  await page.locator('.studio-actions').getByRole('button',{name:'Enregistrer',exact:true}).click();
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+  await page.getByRole('tab',{name:'A',exact:true}).click();
+  await expect(ambient).toHaveValue('1.5');
+  await page.getByRole('tab',{name:'Orbitale',exact:true}).click();
+  await expect(page.locator('.room-canvas')).toBeVisible();
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+});
