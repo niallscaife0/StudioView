@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useApp } from '../../app/AppContext';
-import type { Artwork, Asset, Placement, Room } from '../../domain/types';
+import type { Artwork, Asset, Placement, Room, SceneLighting } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
 import { DEFAULT_ORBIT, orbitFrame, type OrbitState, type SpatialCameraMode } from './cameras';
 import { useBitmaps } from '../assets/imageCache';
@@ -15,6 +15,7 @@ export interface RoomViewHandle {
 interface Props {
   room: Room;
   mode: SpatialCameraMode;
+  lighting: SceneLighting;
   orbitRef: MutableRefObject<OrbitState>;
   placements: Placement[];
   artworks: Artwork[];
@@ -93,13 +94,14 @@ function disposeObject(o: THREE.Object3D) {
 
 /** Vue immersive à la première personne (Simulation 2,5D) : les photographies sont des panneaux à l'échelle déclarée. */
 export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
-  { room, mode, orbitRef, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
+  { room, mode, lighting, orbitRef, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
   ref,
 ) {
   const { repo } = useApp();
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{
     renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    ambient: THREE.HemisphereLight; light: THREE.DirectionalLight;
     shell: THREE.Group; overview: THREE.Group; panels: THREE.Group; models: THREE.Group; figure: THREE.Mesh | null; dirty: boolean;
     textures: Map<string, THREE.Texture>; shadow: THREE.Texture; figureTex: THREE.Texture;
   } | null>(null);
@@ -147,7 +149,7 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     const light = new THREE.DirectionalLight(0xffffff, 2);
     light.position.set(3, 5, 2);
     scene.add(shell, panels, models, ambient, light);
-    const state = { renderer, scene, camera: camera as THREE.PerspectiveCamera | THREE.OrthographicCamera, shell, overview, panels, models, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
+    const state = { renderer, scene, camera: camera as THREE.PerspectiveCamera | THREE.OrthographicCamera, shell, overview, panels, models, ambient, light, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
     three.current = state;
 
     const ro = new ResizeObserver(([entry]) => {
@@ -226,6 +228,16 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     if (three.current) three.current.dirty = true;
     keys.current.clear(); stick.current = { f: 0, s: 0 };
   }, [poseStamp, mode]);
+
+  useEffect(() => {
+    const st = three.current;
+    if (!st) return;
+    st.ambient.intensity = lighting.ambientIntensity;
+    st.light.intensity = lighting.directionalIntensity;
+    const a = lighting.azimuthDeg * Math.PI / 180, e = lighting.elevationDeg * Math.PI / 180;
+    st.light.position.set(Math.sin(a)*Math.cos(e)*10, Math.sin(e)*10, Math.cos(a)*Math.cos(e)*10);
+    st.dirty = true;
+  }, [lighting.ambientIntensity, lighting.directionalIntensity, lighting.azimuthDeg, lighting.elevationDeg]);
 
   // ---- Coque de la salle : sol, murs, plafond ----
   useEffect(() => {

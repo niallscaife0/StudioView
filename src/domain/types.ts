@@ -113,11 +113,19 @@ export interface Placement {
  * Variante 2D (V2) : un décor facultatif et une LISTE d'éléments.
  * L'ordre du tableau est l'ordre de superposition : index 0 au fond, dernier au premier plan.
  */
+export interface SceneLighting {
+  ambientIntensity: number;
+  directionalIntensity: number;
+  azimuthDeg: number;
+  elevationDeg: number;
+}
+
 export interface Variant {
   id: string;
   presentationId: string;
   /** Salle propre à la variante ; null/absent = salle historique de la présentation. */
   roomId?: string | null;
+  lighting?: SceneLighting | null;
   name: string;
   backgroundAssetId: string | null;
   items: VariantItem[];

@@ -1,3 +1,4 @@
+import { normalizeLighting } from '../../domain/spatialV3';
 import type { Artwork, Asset, Presentation, Room, Variant } from '../../domain/types';
 import { clampRoom, isHexColor, parsePlacements, ROOM_DEFAULTS } from '../../features/hanging/geometry';
 import { parseItems, upgradeLegacyVariant } from '../../domain/transform';
@@ -307,6 +308,7 @@ export class LocalRepository implements Repository {
       id: crypto.randomUUID(),
       presentationId: input.presentationId,
       roomId: input.roomId ?? null,
+      lighting: normalizeLighting(input.lighting),
       name: cleanTitle(input.name, 'Variante'),
       backgroundAssetId: input.backgroundAssetId,
       items: parseItems(input.items),
@@ -325,6 +327,7 @@ export class LocalRepository implements Repository {
     const next: Variant = {
       ...v,
       ...patch,
+      lighting: normalizeLighting(patch.lighting === undefined ? v.lighting : patch.lighting),
       name: patch.name !== undefined ? cleanTitle(patch.name, v.name) : v.name,
       items: patch.items ? parseItems(patch.items) : v.items,
       placements: patch.placements ? parsePlacements(patch.placements) : v.placements,

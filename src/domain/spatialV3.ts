@@ -2,7 +2,7 @@
  * Positions en cm, rotations de placement en degrés, échelle multiplicative.
  * Les angles de caméra sont en radians. Aucun effet de bord.
  */
-import type { Placement, Room, Presentation } from './types';
+import type { Placement, Room, Presentation, SceneLighting } from './types';
 
 export type ViewMode = 'pov' | 'orbit' | 'plan' | 'elevation';
 export type VisitorViewMode = Extract<ViewMode, 'pov' | 'orbit'>;
@@ -19,12 +19,7 @@ export interface SpatialPlacement extends Placement {
   rotationXDeg: number;
   rotationZDeg: number;
 }
-export interface SceneLighting {
-  ambientIntensity: number;
-  directionalIntensity: number;
-  azimuthDeg: number;
-  elevationDeg: number;
-}
+export type { SceneLighting } from './types';
 export interface PovView {
   mode: 'pov';
   xCm: number;
@@ -68,6 +63,15 @@ export function lightingFromPreset(preset: Room['light']): SceneLighting {
   if (preset === 'dark') return { ...DEFAULT_LIGHTING, ambientIntensity: 0.2, directionalIntensity: 0.3 };
   if (preset === 'day') return { ...DEFAULT_LIGHTING, ambientIntensity: 0.7, directionalIntensity: 1.2 };
   return { ...DEFAULT_LIGHTING };
+}
+export function normalizeLighting(raw: unknown): SceneLighting | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Partial<SceneLighting>;
+  const clamp = (n: unknown, fallback: number, min: number, max: number) => Math.min(max, Math.max(min, finite(n, fallback)));
+  return { ambientIntensity: clamp(r.ambientIntensity, 0.6, 0, 3), directionalIntensity: clamp(r.directionalIntensity, 1, 0, 5), azimuthDeg: clamp(r.azimuthDeg,45,-180,180), elevationDeg: clamp(r.elevationDeg,45,0,90) };
+}
+export function sameLighting(a: SceneLighting | null, b: SceneLighting | null): boolean {
+  return JSON.stringify(normalizeLighting(a)) === JSON.stringify(normalizeLighting(b));
 }
 /** La salle de variante prend priorité ; le lien historique est conservé comme repli. */
 export function resolveRoomId(presentation: Pick<Presentation, 'roomId'>, variantRoomId?: string | null): string | null {

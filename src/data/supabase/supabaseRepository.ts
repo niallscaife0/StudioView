@@ -287,7 +287,7 @@ export class SupabaseRepository implements Repository {
   async createVariant(input: NewVariantInput) {
     const { data, error } = await this.sb
       .from('variants')
-      .insert({ presentation_id: input.presentationId, room_id: input.roomId ?? null, name: cleanTitle(input.name, 'Variante'), background_asset_id: input.backgroundAssetId })
+      .insert({ presentation_id: input.presentationId, room_id: input.roomId ?? null, lighting: input.lighting ?? null, name: cleanTitle(input.name, 'Variante'), background_asset_id: input.backgroundAssetId })
       .select('id').single();
     if (error) fail(error, 'Création de la variante');
     const id = (data as { id: string }).id;
@@ -331,10 +331,11 @@ export class SupabaseRepository implements Repository {
       });
       if (error) fail(error, 'Enregistrement de la variante');
     }
-    if (patch.roomId !== undefined) {
+    if (patch.roomId !== undefined || patch.lighting !== undefined) {
       const current = await this.requireVariant(id);
-      const { error } = await this.sb.rpc('save_spatial_room', {
-        p_variant_id: id, p_room_id: patch.roomId, p_note: patch.note !== undefined ? patch.note : current.note,
+      const { error } = await this.sb.rpc('save_spatial_lighting', {
+        p_variant_id: id, p_room_id: patch.roomId === undefined ? current.roomId ?? null : patch.roomId,
+        p_lighting: patch.lighting === undefined ? current.lighting ?? null : patch.lighting, p_note: patch.note !== undefined ? patch.note : current.note,
         p_placements: placementsToRpc(patch.placements ?? current.placements),
       });
       if (error) fail(error, 'Enregistrement de la salle et des placements');

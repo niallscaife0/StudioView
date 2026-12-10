@@ -15,6 +15,8 @@ import {
   formatCm, newPlacement, parseHeightCm, samePlacements, type CameraPose,
 } from './geometry';
 import { DEFAULT_ORBIT, type SpatialCameraMode } from './cameras';
+import { lightingFromPreset, normalizeLighting, sameLighting } from '../../domain/spatialV3';
+import type { SceneLighting } from '../../domain/types';
 import { PlanView } from './PlanView';
 import { RoomView, type RoomViewHandle } from './RoomView';
 
@@ -123,6 +125,9 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   const [roomId, setRoomId] = useState(initialRoom.id);
   const [savedRoomId, setSavedRoomId] = useState(initialRoom.id);
   const room = rooms.find((r) => r.id === roomId) ?? initialRoom;
+  const [lighting, setLighting] = useState<SceneLighting | null>(normalizeLighting(variant.lighting));
+  const [savedLighting, setSavedLighting] = useState<SceneLighting | null>(normalizeLighting(variant.lighting));
+  const effectiveLighting = lighting ?? lightingFromPreset(room.light);
   const [placements, setPlacements] = useState<Placement[]>(variant.placements);
   const [saved, setSaved] = useState<Placement[]>(variant.placements);
   const [saveState, setSaveState] = useState<SaveState>('saved');
@@ -138,7 +143,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   const [exporting, setExporting] = useState(false);
   const roomView = useRef<RoomViewHandle>(null);
 
-  const dirty = roomId !== savedRoomId || !samePlacements(placements, saved);
+  const dirty = !sameLighting(lighting, savedLighting) || roomId !== savedRoomId || !samePlacements(placements, saved);
   const effective: SaveState = saveState === 'saving' || saveState === 'error' ? saveState : dirty ? 'dirty' : 'saved';
   const selected = placements.find((p) => p.id === selectedId) ?? null;
   const selectedArtwork = selected ? artworks.find((a) => a.id === selected.artworkId) ?? null : null;
@@ -146,7 +151,8 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   const save = useCallback(async (): Promise<boolean> => {
     setSaveState('saving');
     try {
-      const v = await repo.updateVariant(variant.id, { placements, roomId });
+      const v = await repo.updateVariant(variant.id, { placements, roomId, lighting });
+      setSavedLighting(normalizeLighting(v.lighting));
       setSavedRoomId(roomId);
       setSaved(v.placements);
       setPlacements(v.placements);
@@ -157,7 +163,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
       toast('error', `Non enregistré : ${(e as Error).message}`);
       return false;
     }
-  }, [repo, variant.id, placements, roomId, toast]);
+  }, [repo, variant.id, placements, roomId, lighting, toast]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -223,12 +229,14 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
       const v = await repo.createVariant({
         presentationId,
         roomId,
+        lighting,
         name: nextVariantName(variants.map((x) => x.name)),
         backgroundAssetId: null,
         items: [],
         placements: placements.map((p) => ({ ...p, id: crypto.randomUUID() })),
       });
       toast('success', dirty ? `Variante « ${v.name} » créée à partir de l’état affiché. « ${variant.name} » garde sa dernière version enregistrée.` : `Variante « ${v.name} » créée.`);
+      setSavedLighting(lighting);
       setSavedRoomId(roomId);
       setSaved(placements);
       setParams({ variant: v.id });
@@ -321,6 +329,9 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
             </select>
           </label>
           <p className="muted small">Les positions hors limites sont ramenées dans la nouvelle salle. Enregistre pour conserver ce changement.</p>
+          <h2>Éclairage de la variante</h2>
+          {([{key:'ambientIntensity', label:'Ambiance',min:0,max:3,step:0.1},{key:'directionalIntensity',label:'Lumière directionnelle',min:0,max:5,step:0.1},{key:'azimuthDeg',label:'Azimut (°)',min:-180,max:180,step:5},{key:'elevationDeg',label:'Inclinaison (°)',min:0,max:90,step:5}] as const).map((field) => <label key={field.key} className="small-number">{field.label}<input type="range" min={field.min} max={field.max} step={field.step} value={effectiveLighting[field.key]} onChange={(e) => setLighting({...effectiveLighting,[field.key]:Number(e.target.value)})} /><output>{effectiveLighting[field.key]}</output></label>)}
+          <button type="button" className="button button-small" onClick={() => setLighting(null)}>Éclairage de la salle</button>
           <h2>Repères</h2>
           <label className="check"><input type="checkbox" checked={showFigure} onChange={(e) => setShowFigure(e.target.checked)} /> Silhouette humaine</label>
           {showFigure && (
@@ -353,7 +364,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
             />
           ) : (
             <RoomView
-              ref={roomView} mode={view} orbitRef={orbitRef} poseStamp={pose} room={room} placements={placements} artworks={artworks} assets={assets}
+              ref={roomView} lighting={effectiveLighting} mode={view} orbitRef={orbitRef} poseStamp={pose} room={room} placements={placements} artworks={artworks} assets={assets}
               selectedId={selectedId} onSelect={setSelectedId} silhouette={silhouette} poseRef={poseRef}
             />
           )}
