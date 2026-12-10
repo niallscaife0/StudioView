@@ -114,7 +114,7 @@ export function PlanView({ room, placements, artworks, assets, selectedId, onSel
 
         {placements.map((p) => {
           const artwork = artworks.find((a) => a.id === p.artworkId);
-          const size = artwork ? panelSizeCm(artwork, assetForPlacement(p, assets)) : null;
+          const size = artwork ? panelSizeCm(artwork, assetForPlacement(p, assets), p.scale) : null;
           const w = size?.widthCm ?? 60;
           const sel = p.id === selectedId;
           return (
@@ -141,7 +141,7 @@ export function PlanView({ room, placements, artworks, assets, selectedId, onSel
                 <line x1={0} y1={0} x2={0} y2={-font * 1.1} className="plan-face" strokeWidth={font * 0.18} />
               </g>
               <text y={font * 1.6} fontSize={font * 0.85} textAnchor="middle" className="plan-label">
-                {artwork?.title ?? '?'}{artwork?.heightCm ? `, ${formatCm(artwork.heightCm)}` : ''}
+                {artwork?.title ?? '?'}{size ? `, ${formatCm(size.heightCm)}` : ''}
               </text>
             </g>
           );

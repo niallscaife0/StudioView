@@ -369,6 +369,12 @@ function HangingEditor({ variant, variants, room, artworks, assets, title, prese
                 <label htmlFor="rot">Orientation <output htmlFor="rot">{selected.rotationDeg}°</output></label>
                 <input id="rot" type="range" min={-180} max={180} step={5} value={selected.rotationDeg} onChange={(e) => patch(selected.id, { rotationDeg: Number(e.target.value) })} />
               </div>
+              <div className="slider">
+                <label htmlFor="placement-scale">Échelle du placement <output>{(selected.scale ?? 1).toFixed(2)}×</output></label>
+                <input id="placement-scale" type="number" min={0.1} max={10} step={0.05} value={selected.scale ?? 1} onChange={(e) => { if (e.target.valueAsNumber > 0) patch(selected.id, { scale: e.target.valueAsNumber }); }} />
+                <button type="button" className="button button-small" onClick={() => patch(selected.id, { scale: 1 })}>Échelle réelle</button>
+                {selectedArtwork.heightCm && <p className="muted small">Hauteur représentée : {formatCm(selectedArtwork.heightCm * (selected.scale ?? 1))}</p>}
+              </div>
               {placements.length > 1 && (
                 <ul className="distances" aria-label="Distances aux autres œuvres">
                   {placements.filter((p) => p.id !== selected.id).map((p) => (

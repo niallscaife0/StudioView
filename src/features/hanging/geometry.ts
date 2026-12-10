@@ -46,10 +46,11 @@ export function clampToRoom(x: number, z: number, room: Pick<Room, 'lengthCm' | 
  * Dimensions du panneau : la hauteur est la hauteur DÉCLARÉE de l'œuvre ; la largeur suit les
  * proportions de la photo. Sans hauteur déclarée, l'œuvre ne peut pas être placée (null).
  */
-export function panelSizeCm(artwork: Pick<Artwork, 'heightCm'>, asset: Pick<Asset, 'width' | 'height'> | null) {
+export function panelSizeCm(artwork: Pick<Artwork, 'heightCm'>, asset: Pick<Asset, 'width' | 'height'> | null, scale = 1) {
   if (!artwork.heightCm) return null;
   const aspect = asset && asset.height > 0 ? asset.width / asset.height : 0.5;
-  return { heightCm: artwork.heightCm, widthCm: artwork.heightCm * aspect };
+  const heightCm = artwork.heightCm * normalizePlacementScale(scale);
+  return { heightCm, widthCm: heightCm * aspect };
 }
 
 /** Photo utilisée pour un placement : celle choisie, sinon la première détourée, sinon la première photo. */
@@ -64,10 +65,16 @@ export function normalizeDeg(d: number): number {
   return Math.round(r * 10) / 10;
 }
 
+/** Valeur V2 par défaut : 1. Limites V3 provisoires : 0,1 à 10. */
+export function normalizePlacementScale(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(clamp(value, 0.1, 10) * 100) / 100 : 1;
+}
+
 export function clampPlacement(p: Placement, room: Pick<Room, 'lengthCm' | 'widthCm' | 'heightCm'>): Placement {
   const c = clampToRoom(p.xCm, p.zCm, room, 5);
   return {
     ...p,
+    scale: normalizePlacementScale(p.scale),
     xCm: Math.round(c.x),
     zCm: Math.round(c.z),
     rotationDeg: normalizeDeg(p.rotationDeg),
@@ -102,6 +109,7 @@ export function parsePlacements(raw: unknown): Placement[] {
       zCm: num(o.zCm),
       rotationDeg: normalizeDeg(num(o.rotationDeg)),
       elevationCm: Math.max(0, num(o.elevationCm)),
+      scale: normalizePlacementScale(o.scale),
     });
   }
   return out.slice(0, MAX_PLACEMENTS);
@@ -112,7 +120,7 @@ export function samePlacements(a: Placement[], b: Placement[]): boolean {
     a.length === b.length &&
     a.every((p, i) => {
       const q = b[i];
-      return p.id === q.id && p.artworkId === q.artworkId && p.assetId === q.assetId && p.xCm === q.xCm && p.zCm === q.zCm && p.rotationDeg === q.rotationDeg && p.elevationCm === q.elevationCm;
+      return p.id === q.id && p.artworkId === q.artworkId && p.assetId === q.assetId && p.xCm === q.xCm && p.zCm === q.zCm && p.rotationDeg === q.rotationDeg && p.elevationCm === q.elevationCm && normalizePlacementScale(p.scale) === normalizePlacementScale(q.scale);
     })
   );
 }

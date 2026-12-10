@@ -231,7 +231,7 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     for (const p of placements) {
       const artwork = artworks.find((a) => a.id === p.artworkId);
       const asset = assetForPlacement(p, assets);
-      const size = artwork ? panelSizeCm(artwork, asset) : null;
+      const size = artwork ? panelSizeCm(artwork, asset, p.scale) : null;
       if (!size) continue;
       const w = size.widthCm * M, h = size.heightCm * M;
       let map: THREE.Texture | null = null;

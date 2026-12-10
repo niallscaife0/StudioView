@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { itemsToRpc, storagePaths, toAsset, toVariant } from '../src/data/supabase/mapping';
+import { itemsToRpc, storagePaths, toAsset, toVariant, toPlacement, placementsToRpc } from '../src/data/supabase/mapping';
 
 describe('mapping Supabase', () => {
+  it('conserve le facteur d’échelle entre lecture et sauvegarde', () => {
+    const row = { id: 'p', artwork_id: 'a', asset_id: null, ordinal: 0, x_cm: 10, z_cm: 20, rotation_deg: 0, elevation_cm: 0 };
+    expect(toPlacement(row).scale).toBe(1);
+    expect(placementsToRpc([toPlacement({ ...row, scale: '1.5' })])[0].scale).toBe(1.5);
+  });
   it('construit des chemins dans le dossier du propriétaire', () => {
     const p = storagePaths('owner', 'asset', 'image/jpeg', 'image/webp');
     expect(p).toEqual({ original: 'owner/asset/original.jpg', thumbnail: 'owner/asset/thumb.webp' });

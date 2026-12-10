@@ -23,6 +23,14 @@ describe('échelle réelle (F-36, critère 5)', () => {
   it('sans hauteur déclarée, aucune taille n’est inventée', () => {
     expect(panelSizeCm({ heightCm: null }, { width: 100, height: 100 })).toBeNull();
   });
+  it('modifie la représentation sans modifier la dimension réelle', () => {
+    const a = { heightCm: 175 };
+    expect(panelSizeCm(a, null, 2)?.heightCm).toBe(350);
+    expect(a.heightCm).toBe(175);
+    const p = newPlacement('a', room, 0);
+    expect(samePlacements([p], [{ ...p, scale: 2 }])).toBe(false);
+    expect(parsePlacements([{ ...p, scale: 2 }])[0].scale).toBe(2);
+  });
   it('valide la saisie de hauteur', () => {
     expect(parseHeightCm('175')).toBe(175);
     expect(parseHeightCm('62,5')).toBe(62.5);
@@ -136,7 +144,7 @@ describe('LocalRepository — salles et accrochages', () => {
 
     const p1 = newPlacement(a.id, r, 0);
     const vA = await repo.createVariant({ presentationId: h.id, name: 'A', backgroundAssetId: null, items: [], placements: [{ ...p1, assetId: photo.id }] });
-    const vB = await repo.createVariant({ presentationId: h.id, name: 'B', backgroundAssetId: null, items: [], placements: [{ ...p1, id: crypto.randomUUID(), xCm: 20, rotationDeg: 90 }] });
+    const vB = await repo.createVariant({ presentationId: h.id, name: 'B', backgroundAssetId: null, items: [], placements: [{ ...p1, id: crypto.randomUUID(), xCm: 20, rotationDeg: 90, scale: 1.5 }] });
     await repo.updateVariant(vB.id, { placements: [...vB.placements, newPlacement(a.id, r, 1)] });
 
     const again = new LocalRepository(dbName);
@@ -144,7 +152,7 @@ describe('LocalRepository — salles et accrochages', () => {
     expect((await again.getVariant(vA.id))!.placements[0]).toMatchObject({ assetId: photo.id, xCm: p1.xCm });
     const b = (await again.getVariant(vB.id))!;
     expect(b.placements).toHaveLength(2);
-    expect(b.placements[0]).toMatchObject({ xCm: 20, rotationDeg: 90 });
+    expect(b.placements[0]).toMatchObject({ xCm: 20, rotationDeg: 90, scale: 1.5 });
     // Une photo utilisée comme panneau est protégée comme en 2D.
     await expect(again.deleteAsset(photo.id)).rejects.toThrow(/utilisée/);
   });
