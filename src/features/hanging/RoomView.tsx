@@ -5,6 +5,7 @@ import type { MediaReader } from '../../data/mediaReader';
 import type { Artwork, Asset, Placement, Room, SceneLighting } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
 import { configureRenderer, createStudioEnvironment, fitRoomShadow, prepareModelShadows, improveTextureSampling, updateBounceLighting } from './renderQuality';
+import { createProgressiveRenderer } from './progressiveRenderer';
 import { createAmbientOcclusion } from './ambientOcclusion';
 import { pinchZoom, stickVector } from './touch';
 import { DEFAULT_ORBIT, orbitFrame, type OrbitState, type SpatialCameraMode } from './cameras';
@@ -195,6 +196,11 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     });
     ro.observe(el);
 
+    let progressive: ReturnType<typeof createProgressiveRenderer> | null = null;
+    let progressiveFailed = false;
+    let prepared = false;
+    let lastChange = performance.now();
+    const eligible = () => !progressiveFailed && !window.matchMedia('(pointer: coarse)').matches && renderer.extensions.has('EXT_color_buffer_float') && modeRef.current === 'room' && models.children.length > 0 && panels.children.length === 0 && !state.figure && width * height <= 2400000;
     let raf = 0;
     let last = performance.now();
     const frame = (now: number) => {
@@ -212,6 +218,8 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         state.dirty = true;
       }
       if (state.dirty) {
+        lastChange = now;
+        prepared = false;
         const p = poseRef.current;
         camera.position.set(p.xCm * M, p.eyeCm * M, p.zCm * M);
         camera.lookAt(
@@ -232,6 +240,17 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         if (state.figure) state.figure.rotation.y = Math.atan2(state.camera.position.x - state.figure.position.x, state.camera.position.z - state.figure.position.z);
         state.renderFrame();
         state.dirty = false;
+      } else if (eligible() && now - lastChange > 1200 && document.visibilityState === 'visible') {
+        try {
+          if (!progressive) progressive = createProgressiveRenderer(renderer);
+          if (!prepared) { progressive.prepare(scene, state.camera); prepared = true; }
+          if (progressive.samples < 48) progressive.sample();
+        } catch {
+          progressiveFailed = true;
+          progressive?.dispose(); progressive = null;
+          renderer.setRenderTarget(null);
+          state.renderFrame();
+        }
       }
       raf = requestAnimationFrame(frame);
     };
@@ -239,6 +258,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
 
     return () => {
       cancelAnimationFrame(raf);
+      progressive?.dispose();
       ro.disconnect();
       disposeModel(models);
       models.clear();
