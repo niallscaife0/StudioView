@@ -1,3 +1,4 @@
+import { createSpatialArchive, type SpatialArchive } from '../../domain/archive';
 import { parseViewpoints } from '../../domain/viewpoints';
 import { normalizeLighting } from '../../domain/spatialV3';
 import type { Artwork, Asset, Presentation, Room, Variant } from '../../domain/types';
@@ -184,6 +185,7 @@ export class LocalRepository implements Repository {
 
   async deleteAsset(id: string, opts?: { withDependentVariants?: boolean }) {
     const db = await this.db();
+    if ((await this.listArchives()).some(a=>a.assets.some(m=>m.id===id))) throw new Error('Ce média est conservé dans une archive.');
     const using = variantsUsingAsset((await getAll<Variant>(db, 'variants')).map(normVariant), id);
     if (using.length > 0 && !opts?.withDependentVariants) throw new AssetInUseError(using);
     const ops: WriteOp[] = [
@@ -279,6 +281,22 @@ export class LocalRepository implements Repository {
     for (const v of variants) if (v.presentationId === id) ops.push({ type: 'delete', store: 'variants', key: v.id });
     await write(db, ops);
   }
+
+  async listArchives() {
+    return (await getAll<SpatialArchive>(await this.db(), 'archives')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  }
+  async createArchive(variantId: string, title: string) {
+    const variant=await this.getVariant(variantId);
+    if(!variant) throw new NotFoundError('Variante');
+    const presentation=await this.getPresentation(variant.presentationId);
+    if(!presentation) throw new NotFoundError('Présentation');
+    const room=await this.getRoom(variant.roomId ?? presentation.roomId ?? '');
+    if(!room) throw new NotFoundError('Salle');
+    const archive=createSpatialArchive({id:crypto.randomUUID(),title,createdAt:nowIso(),variant,presentation,room,artworks:await this.listArtworks(),assets:await this.listAssets()});
+    await write(await this.db(),[{type:'put',store:'archives',key:archive.id,value:archive}]);
+    return archive;
+  }
+  async deleteArchive(id:string) { await write(await this.db(),[{type:'delete',store:'archives',key:id}]); }
 
   async listVariants() {
     return (await getAll<Variant>(await this.db(), 'variants')).map(normVariant).sort(byCreatedAsc);

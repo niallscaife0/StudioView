@@ -1,4 +1,5 @@
 import type { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
+import { createSpatialArchive, type SpatialArchive } from '../../domain/archive';
 import type { Asset } from '../../domain/types';
 import { cleanRoomInput } from '../local/localRepository';
 import {
@@ -160,6 +161,7 @@ export class SupabaseRepository implements Repository {
   }
 
   async deleteAsset(id: string, opts?: { withDependentVariants?: boolean }) {
+    if ((await this.listArchives()).some(a=>a.assets.some(m=>m.id===id))) throw new Error('Ce média est conservé dans une archive.');
     const asset = await this.storedAsset(id);
     const using = variantsUsingAsset(await this.listVariants(), id);
     if (using.length > 0 && !opts?.withDependentVariants) throw new AssetInUseError(using);
@@ -271,6 +273,24 @@ export class SupabaseRepository implements Repository {
     const { error } = await this.sb.from('presentations').delete().eq('id', id);
     if (error) fail(error, 'Suppression de la présentation');
   }
+
+  async listArchives() {
+    const {data,error}=await this.sb.from('spatial_archives').select('snapshot').order('created_at',{ascending:false});
+    if(error) fail(error,'Archives');
+    return (data as {snapshot:SpatialArchive}[]).map(r=>r.snapshot);
+  }
+  async createArchive(variantId:string,title:string) {
+    const variant=await this.requireVariant(variantId);
+    const presentation=await this.getPresentation(variant.presentationId);
+    if(!presentation) throw new NotFoundError('Présentation');
+    const room=await this.getRoom(variant.roomId ?? presentation.roomId ?? '');
+    if(!room) throw new NotFoundError('Salle');
+    const archive=createSpatialArchive({id:crypto.randomUUID(),title,createdAt:new Date().toISOString(),variant,presentation,room,artworks:await this.listArtworks(),assets:await this.listAssets()});
+    const {error}=await this.sb.rpc('create_spatial_archive',{p_id:archive.id,p_snapshot:archive});
+    if(error) fail(error,'Archivage');
+    return archive;
+  }
+  async deleteArchive(id:string) { const {error}=await this.sb.from('spatial_archives').delete().eq('id',id); if(error) fail(error,'Suppression archive'); }
 
   async listVariants() {
     const { data, error } = await this.sb.from('variants').select(VARIANT_COLS).order('created_at');

@@ -1,5 +1,7 @@
 import type { Artwork, Asset, AssetKind, AssetMime, LightPreset, Placement, Presentation, Room, Variant, VariantItem } from '../domain/types';
 
+import type { SpatialArchive } from '../domain/archive';
+
 export interface NewAssetInput {
   artworkId: string | null;
   kind: AssetKind;
@@ -74,6 +76,10 @@ export interface Repository {
   deleteRoom(id: string): Promise<void>;
   renamePresentation(id: string, title: string): Promise<Presentation>;
   deletePresentation(id: string): Promise<void>;
+
+  listArchives(): Promise<SpatialArchive[]>;
+  createArchive(variantId: string, title: string): Promise<SpatialArchive>;
+  deleteArchive(id: string): Promise<void>;
 
   listVariants(): Promise<Variant[]>;
   getVariant(id: string): Promise<Variant | null>;
