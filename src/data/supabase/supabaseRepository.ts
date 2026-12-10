@@ -1,4 +1,5 @@
 import type { SupabaseClient, PostgrestError } from '@supabase/supabase-js';
+import type { ArtworkCollection } from '../../domain/collections';
 import { createSpatialArchive, type SpatialArchive } from '../../domain/archive';
 import type { Asset } from '../../domain/types';
 import { cleanRoomInput } from '../local/localRepository';
@@ -273,6 +274,11 @@ export class SupabaseRepository implements Repository {
     const { error } = await this.sb.from('presentations').delete().eq('id', id);
     if (error) fail(error, 'Suppression de la présentation');
   }
+
+  async listCollections() { const {data,error}=await this.sb.from('artwork_collections').select('id,title,created_at,collection_artworks(artwork_id,ordinal)').order('created_at');if(error)fail(error,'Collections');return (data as {id:string;title:string;created_at:string;collection_artworks:{artwork_id:string;ordinal:number}[]}[]).map(c=>({id:c.id,title:c.title,createdAt:c.created_at,artworkIds:[...c.collection_artworks].sort((a,b)=>a.ordinal-b.ordinal).map(a=>a.artwork_id)})); }
+  async createCollection(title:string):Promise<ArtworkCollection> {const {data,error}=await this.sb.from('artwork_collections').insert({title:cleanTitle(title,'Collection')}).select('id,title,created_at').single();if(error)fail(error,'Collection');return {id:data.id,title:data.title,createdAt:data.created_at,artworkIds:[]};}
+  async updateCollection(id:string,title:string,artworkIds:string[]) {const {error}=await this.sb.rpc('save_artwork_collection',{p_id:id,p_title:cleanTitle(title,'Collection'),p_artwork_ids:[...new Set(artworkIds)]});if(error)fail(error,'Collection');const c=(await this.listCollections()).find(c=>c.id===id);if(!c)throw new NotFoundError('Collection');return c;}
+  async deleteCollection(id:string){const {error}=await this.sb.from('artwork_collections').delete().eq('id',id);if(error)fail(error,'Collection');}
 
   async listArchives() {
     const {data,error}=await this.sb.from('spatial_archives').select('snapshot').order('created_at',{ascending:false});

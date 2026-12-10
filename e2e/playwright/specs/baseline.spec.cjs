@@ -343,3 +343,13 @@ test('archive non vide : dimensions et médias conservés après modification de
   await page.reload();
   await expect(page.getByText('Sculpture fictive CI — 1,75 m',{exact:true})).toBeVisible();
 });
+
+test('collection : sauvegarde, rechargement et suppression sans supprimer l’œuvre',async({page})=>{
+ await createArtwork(page);await page.goto('/atelier');await page.getByRole('link',{name:'Collections',exact:true}).click();
+ await page.getByLabel('Nom de la collection').fill('Recherche CI');await page.getByRole('button',{name:'Créer la collection'}).click();
+ await page.getByRole('checkbox',{name:'Sculpture fictive CI'}).check();await page.getByRole('button',{name:'Enregistrer la collection'}).click();
+ await expect(page.getByText('1 œuvre(s)',{exact:true})).toBeVisible();await page.reload();
+ await page.getByRole('button',{name:'Recherche CI',exact:true}).click();await expect(page.getByRole('checkbox',{name:'Sculpture fictive CI'})).toBeChecked();
+ await page.getByRole('button',{name:'Supprimer la collection',exact:true}).click();await page.getByRole('button',{name:'Confirmer la suppression de la collection'}).click();
+ await expect(page.getByRole('button',{name:'Recherche CI',exact:true})).toHaveCount(0);await page.goto('/atelier');await expect(page.locator('.artwork-card')).toContainText('Sculpture fictive CI');
+});

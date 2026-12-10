@@ -24,6 +24,7 @@ export const routes = [
       { path: '/ressources', element: <ResourcesPage /> },
       { path: '/studio/:presentationId', element: <StudioPage /> },
       { path: '/comparaison', element: <ComparePage /> },
+      { path: '/collections', lazy: async () => ({ Component: (await import('../features/artworks/CollectionsPage')).CollectionsPage }) },
       { path: '/variantes', element: <VariantsPage /> },
       { path: '/archives', lazy: async () => ({ Component: (await import('../features/archives/ArchivesPage')).ArchivesPage }) },
       // Chargées à la demande : la salle 3D (Three.js) ne pèse pas sur le démarrage de l'application.

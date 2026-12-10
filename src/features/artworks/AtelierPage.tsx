@@ -65,6 +65,7 @@ export function AtelierPage() {
     <section className="page">
       <div className="page-head">
         <h1>Mes sculptures</h1>
+        <Link className="button" to="/collections">Collections</Link>
         {!adding && (
           <button type="button" className="button button-primary" onClick={() => setAdding(true)}>Ajouter une œuvre</button>
         )}

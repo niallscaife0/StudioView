@@ -1,3 +1,4 @@
+import { collectionMembers, type ArtworkCollection } from '../../domain/collections';
 import { createSpatialArchive, type SpatialArchive } from '../../domain/archive';
 import { parseViewpoints } from '../../domain/viewpoints';
 import { normalizeLighting } from '../../domain/spatialV3';
@@ -134,6 +135,7 @@ export class LocalRepository implements Repository {
     }
     for (const a of assets)
       if (a.artworkId === id) ops.push({ type: 'put', store: 'assets', key: a.id, value: { ...a, artworkId: null } });
+    for(const c of await this.listCollections()) if(c.artworkIds.includes(id)) ops.push({type:'put',store:'collections',key:c.id,value:{...c,artworkIds:c.artworkIds.filter(x=>x!==id)}});
     await write(db, ops);
   }
 
@@ -281,6 +283,11 @@ export class LocalRepository implements Repository {
     for (const v of variants) if (v.presentationId === id) ops.push({ type: 'delete', store: 'variants', key: v.id });
     await write(db, ops);
   }
+
+  async listCollections() { return (await getAll<ArtworkCollection>(await this.db(),'collections')).sort(byCreatedAsc); }
+  async createCollection(title:string) { const c={id:crypto.randomUUID(),title:cleanTitle(title,'Collection'),artworkIds:[],createdAt:nowIso()}; await write(await this.db(),[{type:'put',store:'collections',key:c.id,value:c}]); return c; }
+  async updateCollection(id:string,title:string,artworkIds:string[]) { const db=await this.db();const c=await get<ArtworkCollection>(db,'collections',id);if(!c)throw new NotFoundError('Collection'); const next={...c,title:cleanTitle(title,c.title),artworkIds:collectionMembers(artworkIds,(await this.listArtworks()).map(a=>a.id))};await write(db,[{type:'put',store:'collections',key:id,value:next}]);return next; }
+  async deleteCollection(id:string) { await write(await this.db(),[{type:'delete',store:'collections',key:id}]); }
 
   async listArchives() {
     return (await getAll<SpatialArchive>(await this.db(), 'archives')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
