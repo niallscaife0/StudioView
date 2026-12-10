@@ -1,0 +1,36 @@
+name: StudioView V3 mobile diagnostic
+on:
+  push:
+    branches: [develop/v3]
+    paths:
+      - 'e2e/playwright/specs/mobile-layout.spec.cjs'
+      - '.github/workflows/v3-mobile-diagnostic.yml'
+      - 'src/styles/**'
+      - 'src/features/hanging/**'
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      VITE_DATA_MODE: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --prefix e2e/playwright --no-package-lock --ignore-scripts --no-audit --no-fund
+      - run: npx --prefix e2e/playwright playwright install --with-deps chromium
+      - run: npm test -- --project=mobile-emulated mobile-layout.spec.cjs
+        working-directory: e2e/playwright
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-layout-diagnostic
+          path: e2e/playwright/test-results
+          if-no-files-found: ignore
+          retention-days: 7
