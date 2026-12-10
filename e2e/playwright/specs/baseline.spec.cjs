@@ -147,3 +147,23 @@ test('import GLB autonome, persistance et rendu spatial', async ({page}) => {
   await expect(page.getByText('Chargement des modèles…')).toHaveCount(0);
   await expect(page.locator('.room-view [role=alert]')).toHaveCount(0);
 });
+
+test('quatre vues sans changement de composition ni sauvegarde implicite', async ({page}) => {
+  await page.goto('/accrochages');
+  await page.getByRole('button',{name:'Nouvelle salle'}).click();
+  await page.getByLabel('Nom de la salle').fill('Galerie quatre vues');
+  await page.getByRole('button',{name:'Créer la salle'}).click();
+  await page.getByRole('button',{name:'Nouvel accrochage'}).click();
+  await expect(page.locator('.plan-view svg')).toBeVisible();
+  for (const [tab,tag] of [['Salle','Simulation spatiale'],['Orbitale','Orbitale orthographique'],['Élévation','Élévation depuis l’entrée']]) {
+    await page.getByRole('tab',{name:tab,exact:true}).click();
+    await expect(page.locator('.room-canvas')).toBeVisible();
+    await expect(page.locator('.room-view .stage-tag')).toHaveText(tag);
+    await expect(page.locator('.save-state')).toHaveText('Enregistré');
+  }
+  await page.getByRole('button',{name:'Zoom avant'}).click();
+  await page.getByRole('button',{name:'Recadrer'}).click();
+  await page.getByRole('tab',{name:'Plan',exact:true}).click();
+  await expect(page.locator('.plan-view svg')).toBeVisible();
+  await expect(page.locator('.save-state')).toHaveText('Enregistré');
+});
