@@ -1,0 +1,30 @@
+name: StudioView experimental path tracing dependencies
+on:
+  push:
+    branches: ['experiment/pathtracing']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --package-lock-only --ignore-scripts --save-exact three-gpu-pathtracer@0.0.23 three-mesh-bvh@0.7.8 xatlas-web@0.1.0
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - name: Lockfile for review
+        if: always()
+        run: |
+          echo 'LOCK_BEGIN'
+          node -e "const p=require('./package-lock.json'); console.log(JSON.stringify(Object.fromEntries(Object.entries(p.packages).filter(([k])=>/three-gpu-pathtracer|three-mesh-bvh|xatlas-web/.test(k)))))"
+          echo 'LOCK_END'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-lock
+          path: |
+            package.json
+            package-lock.json
