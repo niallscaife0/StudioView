@@ -22,7 +22,10 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router-dom": "^7.6.0",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "three-gpu-pathtracer": "0.0.23",
+    "three-mesh-bvh": "0.8.3",
+    "xatlas-web": "0.1.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.27.0",
