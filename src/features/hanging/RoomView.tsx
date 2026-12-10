@@ -5,7 +5,7 @@ import type { MediaReader } from '../../data/mediaReader';
 import type { Artwork, Asset, Placement, Room, SceneLighting } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
 import { configureRenderer, createStudioEnvironment, fitRoomShadow, prepareModelShadows, improveTextureSampling, updateBounceLighting } from './renderQuality';
-import { createProgressiveRenderer } from './progressiveRenderer';
+import { createProgressiveRenderer, renderExportFrame } from './progressiveRenderer';
 import { createAmbientOcclusion } from './ambientOcclusion';
 import { pinchZoom, stickVector } from './touch';
 import { DEFAULT_ORBIT, orbitFrame, type OrbitState, type SpatialCameraMode } from './cameras';
@@ -433,17 +433,24 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       const aspect = el.clientWidth / Math.max(1, el.clientHeight);
       const prevRatio = st.renderer.getPixelRatio();
       const w = Math.round(width), h = Math.round(width / aspect);
-      st.renderer.setPixelRatio(1);
-      st.renderer.setSize(w, h, false);
-      st.renderer.render(st.scene, st.camera);
+      const previousSize = st.renderer.getSize(new THREE.Vector2());
       const out = document.createElement('canvas');
       out.width = w;
       out.height = h;
-      const ctx = out.getContext('2d')!;
-      ctx.drawImage(el, 0, 0, w, h);
-      st.renderer.setPixelRatio(prevRatio);
-      st.renderer.setSize(el.clientWidth, el.clientHeight, false);
-      st.dirty = true;
+      const ctx = out.getContext('2d');
+      if (!ctx) throw new Error('Export PNG indisponible.');
+      try {
+        st.renderer.setPixelRatio(1);
+        st.renderer.setSize(w, h, false);
+        const eligible = modeRef.current === 'room' && st.models.children.length > 0 && st.panels.children.length === 0 && !st.figure && !window.matchMedia('(pointer: coarse)').matches;
+        renderExportFrame(st.renderer, st.scene, st.camera, eligible);
+        ctx.drawImage(el, 0, 0, w, h);
+      } finally {
+        st.renderer.setRenderTarget(null);
+        st.renderer.setPixelRatio(prevRatio);
+        st.renderer.setSize(previousSize.x, previousSize.y, false);
+        st.dirty = true;
+      }
       const size = Math.max(12, Math.round(w / 90));
       ctx.font = `500 ${size}px "Archivo Variable", system-ui, sans-serif`;
       const text = 'Simulation StudioView';

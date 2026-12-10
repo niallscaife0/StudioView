@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { WebGLPathTracer, GradientEquirectTexture } from 'three-gpu-pathtracer';
 
 /** Isolated progressive renderer. Never mutates the original sculpture materials. */
-export function createProgressiveRenderer(renderer: THREE.WebGLRenderer) {
+export function createProgressiveRenderer(renderer: THREE.WebGLRenderer, quality: 'interactive' | 'export' = 'interactive') {
   const tracer = new WebGLPathTracer(renderer);
-  tracer.bounces = 5;
+  tracer.bounces = quality === 'export' ? 8 : 5;
   tracer.transmissiveBounces = 4;
-  tracer.renderScale = 0.65;
-  tracer.minSamples = 8;
+  tracer.renderScale = quality === 'export' ? 1 : 0.65;
+  tracer.minSamples = quality === 'export' ? 1 : 8;
   tracer.renderDelay = 0;
-  tracer.fadeDuration = 350;
+  tracer.fadeDuration = quality === 'export' ? 0 : 350;
   tracer.tiles.set(2, 2);
   const sky = new GradientEquirectTexture(256);
   sky.topColor.set('#ffffff');
@@ -55,4 +55,27 @@ export function createProgressiveRenderer(renderer: THREE.WebGLRenderer) {
     get samples() { return tracer.samples; },
     dispose() { tracer.dispose(); release(); sky.dispose(); },
   };
+}
+
+/** Bounded high-resolution capture. Falls back to the original raster image if unsupported. */
+export function renderExportFrame(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, eligible: boolean): boolean {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  if (!eligible || !renderer.extensions.has('EXT_color_buffer_float') || size.x * size.y > 4194304) {
+    renderer.render(scene, camera);
+    return false;
+  }
+  let progressive: ReturnType<typeof createProgressiveRenderer> | null = null;
+  try {
+    const start = performance.now();
+    progressive = createProgressiveRenderer(renderer, 'export');
+    progressive.prepare(scene, camera);
+    for (let step = 0; step < 96 && progressive.samples < 24 && performance.now() - start < 1800; step++) {
+      progressive.sample();
+      renderer.getContext().finish();
+    }
+    if (progressive.samples >= 8 && renderer.getContext().getError() === 0) return true;
+  } catch { /* Preserve the existing export path on unsupported hardware. */ }
+  finally { progressive?.dispose(); renderer.setRenderTarget(null); }
+  renderer.render(scene, camera);
+  return false;
 }
