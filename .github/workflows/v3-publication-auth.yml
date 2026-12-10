@@ -1,0 +1,26 @@
+name: StudioView V3 authenticated publication acceptance
+on:
+  push:
+    branches: [recette/v3]
+permissions:
+  contents: read
+jobs:
+  authenticated-publications:
+    if: vars.V3_AUTH_TESTS_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: studioview-v3-recette
+    env:
+      SUPABASE_ANON_KEY: ${{ vars.V3_SUPABASE_PUBLIC_KEY }}
+      TEST_A_EMAIL: ${{ secrets.V3_TEST_A_EMAIL }}
+      TEST_A_PASSWORD: ${{ secrets.V3_TEST_A_PASSWORD }}
+      TEST_B_EMAIL: ${{ secrets.V3_TEST_B_EMAIL }}
+      TEST_B_PASSWORD: ${{ secrets.V3_TEST_B_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node scripts/check-publications.mjs

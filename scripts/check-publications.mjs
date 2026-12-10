@@ -10,6 +10,7 @@ async function result(p){const {data,error}=await p;if(error)throw new Error(err
 const A=await login(env.TEST_A_EMAIL,env.TEST_A_PASSWORD),B=await login(env.TEST_B_EMAIL,env.TEST_B_PASSWORD);assert.notEqual(A.id,B.id);
 const archiveId=randomUUID(), assetId=randomUUID(), otherId=randomUUID(), workId=randomUUID();
 const cleanup=[];
+// Ne jamais afficher les identifiants, mots de passe ou jetons de publication.
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==','base64');
 const stamp=new Date().toISOString();
 async function asset(id){
@@ -49,5 +50,5 @@ try{
  await visit(expired,{},404);
  console.log('Authenticated publication checks passed');
 }finally{
- for(const remove of cleanup.reverse()){const {error}=await remove();if(error){console.error('Fixture cleanup failed');process.exitCode=1;}}
+ for(const remove of cleanup.reverse()){try{const {error}=await remove();if(error)throw error;}catch{console.error('Fixture cleanup failed');process.exitCode=1;}}
 }
