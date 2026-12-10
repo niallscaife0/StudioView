@@ -5,6 +5,7 @@ import type { MediaReader } from '../../data/mediaReader';
 import type { Artwork, Asset, Placement, Room, SceneLighting } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
 import { configureRenderer, createStudioEnvironment, fitRoomShadow, prepareModelShadows } from './renderQuality';
+import { createAmbientOcclusion } from './ambientOcclusion';
 import { pinchZoom, stickVector } from './touch';
 import { DEFAULT_ORBIT, orbitFrame, type OrbitState, type SpatialCameraMode } from './cameras';
 import { useBitmaps } from '../assets/imageCache';
@@ -109,7 +110,10 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     ambient: THREE.HemisphereLight; light: THREE.DirectionalLight;
     shell: THREE.Group; overview: THREE.Group; panels: THREE.Group; models: THREE.Group; figure: THREE.Mesh | null; dirty: boolean;
     textures: Map<string, THREE.Texture>; shadow: THREE.Texture; figureTex: THREE.Texture;
+    renderFrame: () => void;
   } | null>(null);
+  const [aoEnabled, setAoEnabled] = useState(!window.matchMedia('(pointer: coarse)').matches);
+  const aoEnabledRef = useRef(aoEnabled); aoEnabledRef.current = aoEnabled;
   const [error, setError] = useState<string | null>(null);
   const [modelErrors, setModelErrors] = useState<string[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -162,13 +166,28 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     const shadowSize = Math.min(renderer.capabilities.maxTextureSize, window.matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
     light.shadow.mapSize.set(shadowSize, shadowSize);
     scene.add(shell, panels, models, ambient, light, light.target);
-    const state = { renderer, scene, camera: camera as THREE.PerspectiveCamera | THREE.OrthographicCamera, shell, overview, panels, models, ambient, light, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
+    let ao: ReturnType<typeof createAmbientOcclusion> | null = null;
+    let aoFailed = false;
+    let width = 1, height = 1;
+    const renderFrame = () => {
+      // Photo panels use transparency: avoid false solid-plane occlusion.
+      if (aoEnabledRef.current && modeRef.current !== 'elevation' && models.children.length > 0 && panels.children.length === 0 && !aoFailed) {
+        try {
+          if (!ao) { ao = createAmbientOcclusion(renderer, scene, state.camera); ao.resize(width,height); }
+          ao.render(state.camera); return;
+        } catch { ao?.dispose(); ao = null; aoFailed = true; renderer.setRenderTarget(null); }
+      }
+      renderer.render(scene, state.camera);
+    };
+    const state = { renderFrame, renderer, scene, camera: camera as THREE.PerspectiveCamera | THREE.OrthographicCamera, shell, overview, panels, models, ambient, light, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
     three.current = state;
 
     const ro = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
+      const { width: nextWidth, height: nextHeight } = entry.contentRect;
+      width = nextWidth; height = nextHeight;
       if (width < 2 || height < 2) return;
       renderer.setSize(width, height, false);
+      ao?.resize(width,height);
       aspect = width / height;
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
@@ -211,7 +230,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
           state.camera = ortho;
         }
         if (state.figure) state.figure.rotation.y = Math.atan2(state.camera.position.x - state.figure.position.x, state.camera.position.z - state.figure.position.z);
-        renderer.render(scene, state.camera);
+        state.renderFrame();
         state.dirty = false;
       }
       raf = requestAnimationFrame(frame);
@@ -227,6 +246,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       for (const t of state.textures.values()) t.dispose();
       state.shadow.dispose();
       state.figureTex.dispose();
+      ao?.dispose();
       environment?.dispose();
       light.shadow.dispose();
       renderer.dispose();
@@ -242,7 +262,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
   useEffect(() => {
     if (three.current) three.current.dirty = true;
     keys.current.clear(); stick.current = { f: 0, s: 0 };
-  }, [poseStamp, mode]);
+  }, [poseStamp, mode, aoEnabled]);
   useEffect(()=>{
     const reset=()=>{keys.current.clear();stick.current={f:0,s:0};stickId.current=null;pointers.current.clear();drag.current=null;setStickVisual({f:0,s:0});};
     window.addEventListener('blur',reset);document.addEventListener('visibilitychange',reset);
@@ -502,6 +522,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         {[-1,1].map((d) => <button key={d} type="button" className="button button-small" aria-label={d > 0 ? 'Zoom avant' : 'Zoom arrière'} onClick={() => { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * (d > 0 ? 1.2 : 1/1.2))) }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>{d > 0 ? '+' : '−'}</button>)}
         <button type="button" className="button button-small" onClick={() => { orbitRef.current = { ...DEFAULT_ORBIT }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>Recadrer</button>
       </div>}
+      {placements.some(p => assetForPlacement(p, assets)?.kind === 'model3d') && <button type="button" className="button button-small camera-controls" style={{position:'absolute',left:12,bottom:112,zIndex:3}} aria-pressed={aoEnabled} onClick={()=>setAoEnabled(v=>!v)}>Relief {aoEnabled ? 'activé' : 'désactivé'}</button>}
       {modelsLoading && <span className="stage-status" role="status">Chargement des modèles…</span>}
       {modelErrors[0] && <span className="stage-status stage-error" role="alert">{modelErrors[0]}</span>}
       {mode === 'room' && !active && <span className="room-hint">Clique dans la salle, puis flèches ou ZQSD pour te déplacer ; glisse pour regarder autour.</span>}
