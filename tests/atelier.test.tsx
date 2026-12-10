@@ -57,10 +57,10 @@ describe('Atelier', () => {
     expect(await repo.listRooms()).toHaveLength(1);
   });
 
-  it('n’affiche pas de bouton d’import 3D inerte', async () => {
+  it('propose un véritable champ d’import GLB', async () => {
     renderAt('/ressources');
     await userEvent.click(await screen.findByRole('tab', { name: 'Modèles 3D' }));
-    expect(screen.getByText(/prévu en V2/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /3D|glb/i })).toBeNull();
+    expect(screen.getByLabelText('Importer un modèle GLB')).toBeEnabled();
+    expect(screen.getByLabelText('Importer un modèle GLB')).toHaveAttribute('accept', '.glb,model/gltf-binary');
   });
 });
