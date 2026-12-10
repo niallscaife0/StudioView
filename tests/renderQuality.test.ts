@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { fitRoomShadow, prepareModelShadows } from '../src/features/hanging/renderQuality';
+import { fitRoomShadow, prepareModelShadows, improveTextureSampling, updateBounceLighting } from '../src/features/hanging/renderQuality';
 
 describe('V3.1 render quality', () => {
   it('covers the entire room with a directional shadow camera', () => {
@@ -29,4 +29,19 @@ describe('V3.1 render quality', () => {
     expect(material.metalness).toBe(0.21);
     mesh.geometry.dispose();material.dispose();texture.dispose();
   });
+});
+
+it('improves oblique texture sampling without replacing maps or changing color space', () => {
+  const texture = new THREE.Texture(); texture.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({map:texture});
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(),mat);
+  improveTextureSampling(mesh,16);
+  expect(texture.anisotropy).toBe(8); expect(mat.map).toBe(texture); expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
+  mesh.geometry.dispose(); mat.dispose(); texture.dispose();
+});
+it('bounds indirect diffuse approximation and respects zero illumination',()=>{
+  const light = new THREE.HemisphereLight();
+  updateBounceLighting(light,'#ffffff','#aabbcc',0,0); expect(light.intensity).toBe(0);
+  updateBounceLighting(light,'#ffffff','#aabbcc',3,5); expect(light.intensity).toBeLessThanOrEqual(0.35);
+  expect(light.groundColor.getHexString()).toBe('aabbcc');
 });

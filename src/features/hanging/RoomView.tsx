@@ -4,7 +4,7 @@ import { useApp } from '../../app/AppContext';
 import type { MediaReader } from '../../data/mediaReader';
 import type { Artwork, Asset, Placement, Room, SceneLighting } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
-import { configureRenderer, createStudioEnvironment, fitRoomShadow, prepareModelShadows } from './renderQuality';
+import { configureRenderer, createStudioEnvironment, fitRoomShadow, prepareModelShadows, improveTextureSampling, updateBounceLighting } from './renderQuality';
 import { createAmbientOcclusion } from './ambientOcclusion';
 import { pinchZoom, stickVector } from './touch';
 import { DEFAULT_ORBIT, orbitFrame, type OrbitState, type SpatialCameraMode } from './cameras';
@@ -46,7 +46,7 @@ function shade(hex: string, factor: number, tint = 0xffffff): THREE.Color {
   return new THREE.Color(hex).multiplyScalar(factor).multiply(new THREE.Color(tint));
 }
 
-function bitmapTexture(bitmap: ImageBitmap, max = 2048): THREE.Texture {
+function bitmapTexture(bitmap: ImageBitmap, max = 4096): THREE.Texture {
   const s = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(bitmap.width * s));
@@ -107,13 +107,12 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{
     renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
-    ambient: THREE.HemisphereLight; light: THREE.DirectionalLight;
+    ambient: THREE.HemisphereLight; light: THREE.DirectionalLight; bounce: THREE.HemisphereLight;
     shell: THREE.Group; overview: THREE.Group; panels: THREE.Group; models: THREE.Group; figure: THREE.Mesh | null; dirty: boolean;
     textures: Map<string, THREE.Texture>; shadow: THREE.Texture; figureTex: THREE.Texture;
     renderFrame: () => void;
   } | null>(null);
-  const [aoEnabled, setAoEnabled] = useState(!window.matchMedia('(pointer: coarse)').matches);
-  const aoEnabledRef = useRef(aoEnabled); aoEnabledRef.current = aoEnabled;
+  const aoEnabledRef = useRef(!window.matchMedia('(pointer: coarse)').matches);
   const [error, setError] = useState<string | null>(null);
   const [modelErrors, setModelErrors] = useState<string[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -162,10 +161,11 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     const models = new THREE.Group();
     const ambient = new THREE.HemisphereLight(0xffffff, 0x777777, 1.5);
     const light = new THREE.DirectionalLight(0xffffff, 2);
+    const bounce = new THREE.HemisphereLight(0xffffff, 0xffffff, 0);
     light.castShadow = true;
     const shadowSize = Math.min(renderer.capabilities.maxTextureSize, window.matchMedia('(pointer: coarse)').matches ? 1024 : 2048);
     light.shadow.mapSize.set(shadowSize, shadowSize);
-    scene.add(shell, panels, models, ambient, light, light.target);
+    scene.add(shell, panels, models, ambient, bounce, light, light.target);
     let ao: ReturnType<typeof createAmbientOcclusion> | null = null;
     let aoFailed = false;
     let width = 1, height = 1;
@@ -179,7 +179,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       }
       renderer.render(scene, state.camera);
     };
-    const state = { renderFrame, renderer, scene, camera: camera as THREE.PerspectiveCamera | THREE.OrthographicCamera, shell, overview, panels, models, ambient, light, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
+    const state = { renderFrame, renderer, scene, camera: camera as THREE.PerspectiveCamera | THREE.OrthographicCamera, shell, overview, panels, models, ambient, bounce, light, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
     three.current = state;
 
     const ro = new ResizeObserver(([entry]) => {
@@ -262,7 +262,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
   useEffect(() => {
     if (three.current) three.current.dirty = true;
     keys.current.clear(); stick.current = { f: 0, s: 0 };
-  }, [poseStamp, mode, aoEnabled]);
+  }, [poseStamp, mode]);
   useEffect(()=>{
     const reset=()=>{keys.current.clear();stick.current={f:0,s:0};stickId.current=null;pointers.current.clear();drag.current=null;setStickVisual({f:0,s:0});};
     window.addEventListener('blur',reset);document.addEventListener('visibilitychange',reset);
@@ -278,8 +278,9 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     const a = lighting.azimuthDeg * Math.PI / 180, e = lighting.elevationDeg * Math.PI / 180;
     fitRoomShadow(st.light, room.lengthCm*M, room.widthCm*M, room.heightCm*M, a, e);
     st.scene.environmentIntensity = lighting.ambientIntensity * 0.45;
+    updateBounceLighting(st.bounce, room.wallColor, room.floorColor, lighting.ambientIntensity, lighting.directionalIntensity);
     st.dirty = true;
-  }, [lighting.ambientIntensity, lighting.directionalIntensity, lighting.azimuthDeg, lighting.elevationDeg, room.lengthCm, room.widthCm, room.heightCm]);
+  }, [lighting.ambientIntensity, lighting.directionalIntensity, lighting.azimuthDeg, lighting.elevationDeg, room.lengthCm, room.widthCm, room.heightCm, room.wallColor, room.floorColor]);
 
   // ---- Coque de la salle : sol, murs, plafond ----
   useEffect(() => {
@@ -332,7 +333,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       let map: THREE.Texture | null = null;
       const bm = asset ? bitmaps.bitmaps.get(asset.id) : undefined;
       if (asset && bm) {
-        map = st.textures.get(asset.id) ?? bitmapTexture(bm);
+        map = st.textures.get(asset.id) ?? bitmapTexture(bm, Math.min(st.renderer.capabilities.maxTextureSize, window.matchMedia('(pointer: coarse)').matches ? 2048 : 4096));
         st.textures.set(asset.id, map);
       }
       const panel = new THREE.Mesh(
@@ -389,6 +390,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       const bounds = new THREE.Box3().setFromObject(root);
       root.position.y += p.elevationCm * M - bounds.min.y;
       prepareModelShadows(root);
+      improveTextureSampling(root, st.renderer.capabilities.getMaxAnisotropy());
       root.traverse((n) => { n.userData.placementId = p.id; });
       st.models.add(root);
       st.dirty = true;
@@ -522,7 +524,6 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         {[-1,1].map((d) => <button key={d} type="button" className="button button-small" aria-label={d > 0 ? 'Zoom avant' : 'Zoom arrière'} onClick={() => { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * (d > 0 ? 1.2 : 1/1.2))) }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>{d > 0 ? '+' : '−'}</button>)}
         <button type="button" className="button button-small" onClick={() => { orbitRef.current = { ...DEFAULT_ORBIT }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>Recadrer</button>
       </div>}
-      {placements.some(p => assetForPlacement(p, assets)?.kind === 'model3d') && <button type="button" className="button button-small camera-controls" style={{position:'absolute',left:12,bottom:112,zIndex:3}} aria-pressed={aoEnabled} onClick={()=>setAoEnabled(v=>!v)}>Relief {aoEnabled ? 'activé' : 'désactivé'}</button>}
       {modelsLoading && <span className="stage-status" role="status">Chargement des modèles…</span>}
       {modelErrors[0] && <span className="stage-status stage-error" role="alert">{modelErrors[0]}</span>}
       {mode === 'room' && !active && <span className="room-hint">Clique dans la salle, puis flèches ou ZQSD pour te déplacer ; glisse pour regarder autour.</span>}

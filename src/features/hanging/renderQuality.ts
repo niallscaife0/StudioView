@@ -42,3 +42,26 @@ export function prepareModelShadows(root: THREE.Object3D) {
     // Preserve original GLTF materials, maps and color-space metadata.
   });
 }
+
+/** Preserve maps and authored filters; improve oblique sampling for mipmapped textures only. */
+export function improveTextureSampling(root: THREE.Object3D, maxAnisotropy: number) {
+  const seen = new Set<THREE.Texture>();
+  root.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+      for (const value of Object.values(material)) {
+        if (!(value instanceof THREE.Texture) || seen.has(value)) continue;
+        seen.add(value);
+        if (value.minFilter === THREE.NearestFilter || value.minFilter === THREE.LinearFilter || value.magFilter === THREE.NearestFilter) continue;
+        const anisotropy = Math.max(value.anisotropy, Math.min(8, Math.max(1, maxAnisotropy)));
+        if (anisotropy !== value.anisotropy) { value.anisotropy = anisotropy; value.needsUpdate = true; }
+      }
+    }
+  });
+}
+/** Low-cost diffuse bounce approximation, tinted by the room surfaces. Not global illumination. */
+export function updateBounceLighting(light: THREE.HemisphereLight, wall: string, floor: string, ambient: number, direct: number) {
+  light.color.set(wall);
+  light.groundColor.set(floor);
+  light.intensity = Math.min(0.35, Math.max(0, ambient * 0.08 + direct * 0.045));
+}
