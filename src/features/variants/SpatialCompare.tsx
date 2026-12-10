@@ -19,14 +19,14 @@ export function SpatialCompare({variants,presentations,rooms,artworks,assets}:Pr
   return <>
     <div className="button-row">
       <label className="check"><input type="checkbox" checked={sync} onChange={e=>setSync(e.target.checked)}/>Synchroniser les points de vue</label>
-      <label>Mode <select value={mode} onChange={e=>setMode(e.target.value as 'orbit'|'elevation')}><option value="orbit">Orbitale</option><option value="elevation">Élévation</option></select></label>
+      <label>Mode <select aria-label="Mode" value={mode} onChange={e=>setMode(e.target.value as 'orbit'|'elevation')}><option value="orbit">Orbitale</option><option value="elevation">Élévation</option></select></label>
     </div>
     <div className="compare spatial-compare">
       {([['left',left,setLeftId],['right',right,setRightId]] as const).map(([side,v,setId])=>{
         const p=presentations.find(p=>p.id===v.presentationId);
         const room=rooms.find(r=>r.id===(v.roomId ?? p?.roomId));
         return <article className="compare-side" key={side} aria-label={side==='left'?'Variante spatiale gauche':'Variante spatiale droite'}>
-          <label className="compare-select">{side==='left'?'Gauche':'Droite'}<select value={v.id} onChange={e=>setId(e.target.value)}>
+          <label className="compare-select">{side==='left'?'Gauche':'Droite'}<select aria-label={side==='left'?'Gauche':'Droite'} value={v.id} onChange={e=>setId(e.target.value)}>
             {variants.map(x=><option key={x.id} value={x.id}>{presentations.find(p=>p.id===x.presentationId)?.title} — {x.name}</option>)}
           </select></label>
           {room ? <SpatialSide key={v.id+':'+room.id} variant={v} room={room} artworks={artworks} assets={assets} mode={mode} shared={shared} sync={sync} onChange={setShared}/> : <p role="alert">Salle introuvable.</p>}
