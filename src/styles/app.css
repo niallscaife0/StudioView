@@ -403,3 +403,18 @@ label { font-size: 0.875rem; }
  .studio-bar .view-switch{flex-wrap:wrap;max-width:100%}
  .topnav{gap:.65rem;max-width:100%}
 }
+
+/* Workspace mobile : les panneaux restent montés, la scène et le brouillon sont conservés. */
+.mobile-workspace-switch{display:none}
+@media(max-width:900px){
+ .hanging-editor{width:100%;min-width:0}
+ .hanging-editor .mobile-workspace-switch{display:flex;flex-wrap:wrap;gap:.4rem;padding:.65rem 1rem;background:var(--surface);border-bottom:1px solid var(--line)}
+ .mobile-workspace-switch button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+ .hanging-editor .studio-body>*{flex-shrink:0;max-width:100%}
+ .hanging-editor .studio-panel{flex:0 0 auto;overflow-wrap:anywhere}
+ .hanging-editor .studio-panel input,.hanging-editor .studio-panel select{min-width:0;max-width:100%}
+ .hanging-editor .plan-view svg{width:100%;height:100%}
+ .hanging-editor[data-mobile-panel=observe] .studio-panel{display:none}
+ .hanging-editor[data-mobile-panel=place] .studio-right{display:none}
+ .hanging-editor[data-mobile-panel=adjust] .studio-left{display:none}
+}

@@ -121,6 +121,7 @@ interface EditorProps {
 }
 
 function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets, title, presentationId, reload }: EditorProps) {
+  const [mobilePanel, setMobilePanel] = useState<'all' | 'observe' | 'place' | 'adjust'>('all');
   const { repo } = useApp();
   const toast = useToast();
   const [, setParams] = useSearchParams();
@@ -303,7 +304,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
   const photosOf = (artworkId: string) => assets.filter((a) => a.artworkId === artworkId && (a.kind === 'cutout' || a.kind === 'photo' || a.kind === 'model3d'));
 
   return (
-    <div className="studio">
+    <div className="studio hanging-editor" data-mobile-panel={mobilePanel}>
       <div className="studio-bar">
         <p className="breadcrumb">
           <Link to="/accrochages">Accrochages</Link> / {room.title} /{' '}
@@ -322,6 +323,9 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
         </div>
       </div>
 
+      <nav className="mobile-workspace-switch" aria-label="Espace de travail mobile">
+        {([{id:"all",label:"Tout"},{id:"observe",label:"Observer"},{id:"place",label:"Placer"},{id:"adjust",label:"Régler"}] as const).map(item=><button type="button" className="button" key={item.id} aria-pressed={mobilePanel===item.id} onClick={()=>setMobilePanel(item.id)}>{item.label}</button>)}
+      </nav>
       <div className="studio-body">
         <aside className="studio-panel studio-left" aria-label="Œuvres à placer">
           <h2>Œuvres</h2>
