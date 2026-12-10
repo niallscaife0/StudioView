@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Repository } from '../../data/repository';
+import type { MediaReader } from '../../data/mediaReader';
 import type { Asset } from '../../domain/types';
 import type { AlphaMask } from '../studio2d/compose';
 
@@ -12,12 +12,15 @@ const blobCache = new Map<string, Promise<Blob>>();
 const bitmapCache = new Map<string, Promise<ImageBitmap>>();
 const MAX_BITMAPS = 12;
 
-function key(asset: Asset, which: 'original' | 'thumbnail') {
-  return `${asset.id}:${which}`;
+const readerIds = new WeakMap<MediaReader,number>();
+let nextReaderId=0;
+function key(repo:MediaReader,asset: Asset, which: 'original' | 'thumbnail') {
+  let id=readerIds.get(repo);if(id===undefined){id=++nextReaderId;readerIds.set(repo,id);}
+  return `${id}:${asset.id}:${which}`;
 }
 
-export function loadBlob(repo: Repository, asset: Asset, which: 'original' | 'thumbnail'): Promise<Blob> {
-  const k = key(asset, which);
+export function loadBlob(repo: MediaReader, asset: Asset, which: 'original' | 'thumbnail'): Promise<Blob> {
+  const k = key(repo, asset, which);
   let p = blobCache.get(k);
   if (!p) {
     p = repo.getAssetBlob(asset, which);
@@ -27,8 +30,8 @@ export function loadBlob(repo: Repository, asset: Asset, which: 'original' | 'th
   return p;
 }
 
-export function loadBitmap(repo: Repository, asset: Asset): Promise<ImageBitmap> {
-  const k = key(asset, 'original');
+export function loadBitmap(repo: MediaReader, asset: Asset): Promise<ImageBitmap> {
+  const k = key(repo, asset, 'original');
   let p = bitmapCache.get(k);
   if (!p) {
     p = loadBlob(repo, asset, 'original').then((b) => createImageBitmap(b, { imageOrientation: 'from-image' }));
@@ -44,13 +47,13 @@ export function loadBitmap(repo: Repository, asset: Asset): Promise<ImageBitmap>
 
 export function forgetAsset(assetId: string) {
   for (const m of [blobCache, bitmapCache] as Map<string, unknown>[]) {
-    for (const k of [...m.keys()]) if (k.startsWith(`${assetId}:`)) m.delete(k);
+    for (const k of [...m.keys()]) if (k.split(':')[1] === assetId) m.delete(k);
   }
   alphaCache.delete(assetId);
 }
 
 /** URL locale (blob:) d'une miniature ; libérée au démontage. */
-export function useThumbnailUrl(repo: Repository, asset: Asset | null | undefined): { url: string | null; error: boolean } {
+export function useThumbnailUrl(repo: MediaReader, asset: Asset | null | undefined): { url: string | null; error: boolean } {
   const [state, setState] = useState<{ url: string | null; error: boolean }>({ url: null, error: false });
   useEffect(() => {
     if (!asset) {
@@ -82,7 +85,7 @@ export interface BitmapState {
   error: string | null;
 }
 
-export function useBitmap(repo: Repository, asset: Asset | null | undefined): BitmapState {
+export function useBitmap(repo: MediaReader, asset: Asset | null | undefined): BitmapState {
   const [state, setState] = useState<BitmapState>({ bitmap: null, loading: !!asset, error: null });
   useEffect(() => {
     if (!asset) {
@@ -137,7 +140,7 @@ export interface BitmapsState {
 }
 
 /** Charge les images de plusieurs ressources (éléments d'une composition). */
-export function useBitmaps(repo: Repository, assets: Asset[]): BitmapsState {
+export function useBitmaps(repo: MediaReader, assets: Asset[]): BitmapsState {
   const [state, setState] = useState<BitmapsState>({ bitmaps: new Map(), loading: assets.length > 0, errors: [] });
   const ids = [...new Set(assets.map((a) => a.id))].sort().join(',');
   useEffect(() => {

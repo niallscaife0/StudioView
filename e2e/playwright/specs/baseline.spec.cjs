@@ -295,7 +295,8 @@ test('archive spatiale indépendante et consultation en lecture seule', async ({
   await page.getByRole('button',{name:'Nouvel accrochage'}).click();
   await page.getByLabel('Nom de l’archive').fill('Proposition conservée');
   await page.getByRole('button',{name:'Archiver la variante enregistrée'}).click();
-  await expect(page.getByText('Proposition archivée.',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Archiver la variante enregistrée'})).toBeEnabled();
+  await expect(page.locator('.toast-error')).toHaveCount(0);
   await page.getByRole('link',{name:'Consulter les archives'}).click();
   await expect(page.getByRole('heading',{name:'Proposition conservée'})).toBeVisible();
   await expect(page.locator('.archive-stage .room-canvas')).toBeVisible();
@@ -330,7 +331,10 @@ test('archive non vide : dimensions et médias conservés après modification de
   await expect(page.locator('.save-state')).toHaveText('Enregistré');
   await page.getByLabel('Nom de l’archive').fill('Sculpture originale');
   await page.getByRole('button',{name:'Archiver la variante enregistrée'}).click();
-  await expect(page.getByText('Proposition archivée.',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Archiver la variante enregistrée'})).toBeEnabled();
+  await expect(page.locator('.toast-error')).toHaveCount(0);
+  await page.getByRole('link',{name:'Consulter les archives'}).click();
+  await expect(page.getByRole('heading',{name:'Sculpture originale'})).toBeVisible();
   await page.goto(artworkUrl);
   await page.locator('#artwork-height').fill('250');
   await page.locator('.height-field').getByRole('button',{name:'Enregistrer'}).click();

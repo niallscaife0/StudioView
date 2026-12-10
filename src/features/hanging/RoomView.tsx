@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import * as THREE from 'three';
 import { useApp } from '../../app/AppContext';
+import type { MediaReader } from '../../data/mediaReader';
 import type { Artwork, Asset, Placement, Room, SceneLighting } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
 import { pinchZoom, stickVector } from './touch';
@@ -14,6 +15,7 @@ export interface RoomViewHandle {
 }
 
 interface Props {
+  mediaReader?: MediaReader;
   room: Room;
   mode: SpatialCameraMode;
   lighting: SceneLighting;
@@ -96,10 +98,11 @@ function disposeObject(o: THREE.Object3D) {
 
 /** Vue immersive à la première personne (Simulation 2,5D) : les photographies sont des panneaux à l'échelle déclarée. */
 export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
-  { room, mode, lighting, orbitRef, onOrbitChange, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
+  { mediaReader, room, mode, lighting, orbitRef, onOrbitChange, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
   ref,
 ) {
-  const { repo } = useApp();
+  const { repo: artistRepo } = useApp();
+  const repo = mediaReader ?? artistRepo;
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{
     renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
