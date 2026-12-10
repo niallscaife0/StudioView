@@ -15,7 +15,7 @@ export interface RoomViewHandle {
 }
 
 interface Props {
-  mediaReader?: MediaReader;
+  mediaReader: MediaReader;
   room: Room;
   mode: SpatialCameraMode;
   lighting: SceneLighting;
@@ -97,12 +97,11 @@ function disposeObject(o: THREE.Object3D) {
 }
 
 /** Vue immersive à la première personne (Simulation 2,5D) : les photographies sont des panneaux à l'échelle déclarée. */
-export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
+export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function SpatialRenderer(
   { mediaReader, room, mode, lighting, orbitRef, onOrbitChange, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
   ref,
 ) {
-  const { repo: artistRepo } = useApp();
-  const repo = mediaReader ?? artistRepo;
+  const repo = mediaReader;
   const host = useRef<HTMLDivElement>(null);
   const three = useRef<{
     renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
@@ -511,3 +510,6 @@ export const RoomView = forwardRef<RoomViewHandle, Props>(function RoomView(
     </div>
   );
 });
+
+/** Adaptateur auteur : le moteur visiteur n’utilise pas ce wrapper. */
+export const RoomView = forwardRef<RoomViewHandle, Omit<Props,'mediaReader'>>(function RoomView(props,ref){const {repo}=useApp();return <SpatialRenderer {...props} mediaReader={repo} ref={ref}/>;});
