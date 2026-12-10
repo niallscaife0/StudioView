@@ -114,6 +114,8 @@ export interface Placement {
 export interface Variant {
   id: string;
   presentationId: string;
+  /** Salle propre à la variante ; null/absent = salle historique de la présentation. */
+  roomId?: string | null;
   name: string;
   backgroundAssetId: string | null;
   items: VariantItem[];

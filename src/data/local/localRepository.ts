@@ -240,7 +240,7 @@ export class LocalRepository implements Repository {
   }
 
   async deleteRoom(id: string) {
-    const used = (await this.listPresentations()).filter((p) => p.roomId === id).length;
+    const used = (await this.listPresentations()).filter((p) => p.roomId === id).length + (await this.listVariants()).filter((v) => v.roomId === id).length;
     if (used > 0) throw new RoomInUseError(used);
     await write(await this.db(), [{ type: 'delete', store: 'rooms', key: id }]);
   }
@@ -287,8 +287,10 @@ export class LocalRepository implements Repository {
     return v ? normVariant(v) : null;
   }
 
-  private async checkVariantRefs(v: Pick<Variant, 'presentationId' | 'backgroundAssetId' | 'items' | 'placements'>) {
-    if (!(await this.getPresentation(v.presentationId))) throw new NotFoundError('Présentation');
+  private async checkVariantRefs(v: Pick<Variant, 'presentationId' | 'backgroundAssetId' | 'items' | 'placements' | 'roomId'>) {
+    const presentation = await this.getPresentation(v.presentationId);
+    if (!presentation) throw new NotFoundError('Présentation');
+    if (v.roomId && (presentation.mode !== 'room' || !(await this.getRoom(v.roomId)))) throw new NotFoundError('Salle de variante');
     const ids = new Set([v.backgroundAssetId, ...v.items.map((i) => i.assetId), ...v.placements.map((p) => p.assetId)]);
     for (const id of ids) {
       if (id && !(await this.getAsset(id))) throw new NotFoundError('Image');
@@ -304,6 +306,7 @@ export class LocalRepository implements Repository {
     const v: Variant = {
       id: crypto.randomUUID(),
       presentationId: input.presentationId,
+      roomId: input.roomId ?? null,
       name: cleanTitle(input.name, 'Variante'),
       backgroundAssetId: input.backgroundAssetId,
       items: parseItems(input.items),

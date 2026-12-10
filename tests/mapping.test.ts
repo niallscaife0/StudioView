@@ -14,13 +14,14 @@ describe('mapping Supabase', () => {
   it('convertit une variante et ordonne ses éléments par z_index', () => {
     const tr = (x: number) => ({ schemaVersion: 1, x, y: 0.2, scale: 0.3, rotationDeg: 4 });
     const v = toVariant({
-      id: 'v', presentation_id: 'p', name: 'A', background_asset_id: null, note: null,
+      id: 'v', presentation_id: 'p', room_id: 'r', name: 'A', background_asset_id: null, note: null,
       created_at: '2026-11-13T00:00:00Z', updated_at: '2026-11-13T00:00:00Z',
       variant_items: [
         { id: 'haut', asset_id: 'f2', name: 'devant', z_index: 1, transform: tr(0.9), hidden: false, locked: true },
         { id: 'bas', asset_id: 'f1', name: null, z_index: 0, transform: tr(0.1), hidden: true, locked: false },
       ],
     });
+    expect(v.roomId).toBe('r');
     expect(v.items.map((i) => i.id)).toEqual(['bas', 'haut']);
     expect(v.items[0]).toMatchObject({ assetId: 'f1', hidden: true, transform: { x: 0.1, scale: 0.3 } });
     expect(itemsToRpc(v.items)[1]).toEqual({ id: 'haut', assetId: 'f2', name: 'devant', transform: v.items[1].transform, hidden: false, locked: true });

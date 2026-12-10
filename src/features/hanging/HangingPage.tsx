@@ -25,13 +25,13 @@ export function HangingPage() {
   const { data, loading, error, reload } = useLoad(async () => {
     const presentation = await repo.getPresentation(presentationId);
     if (!presentation) return null;
-    const [room, artworks, assets, variants] = await Promise.all([
-      presentation.roomId ? repo.getRoom(presentation.roomId) : Promise.resolve(null),
+    const [rooms, artworks, assets, variants] = await Promise.all([
+      repo.listRooms(),
       repo.listArtworks(),
       repo.listAssets(),
       repo.listVariants(),
     ]);
-    return { presentation, room, artworks, assets, variants: variants.filter((v) => v.presentationId === presentationId) };
+    return { presentation, rooms, artworks, assets, variants: variants.filter((v) => v.presentationId === presentationId) };
   }, [repo, presentationId]);
 
   if (loading && !data) return <p className="page-state" role="status">Ouverture de l’accrochage…</p>;
@@ -50,7 +50,7 @@ export function HangingPage() {
       </section>
     );
   if (data.presentation.mode !== 'room') return <Navigate to={`/studio/${presentationId}`} replace />;
-  if (!data.room)
+  if (!data.rooms.some((r) => r.id === data.presentation.roomId))
     return (
       <section className="page">
         <h1>Salle introuvable</h1>
@@ -85,12 +85,15 @@ export function HangingPage() {
       </section>
     );
 
+  const initialRoom = data.rooms.find((r) => r.id === (active.roomId ?? data.presentation.roomId));
+  if (!initialRoom) return <p role="alert">Salle de variante introuvable.</p>;
   return (
     <HangingEditor
       key={active.id}
       variant={active}
       variants={data.variants}
-      room={data.room}
+      initialRoom={initialRoom}
+      rooms={data.rooms}
       artworks={data.artworks}
       assets={data.assets}
       title={data.presentation.title}
@@ -103,7 +106,8 @@ export function HangingPage() {
 interface EditorProps {
   variant: Variant;
   variants: Variant[];
-  room: Room;
+  initialRoom: Room;
+  rooms: Room[];
   artworks: Artwork[];
   assets: Asset[];
   title: string;
@@ -111,10 +115,13 @@ interface EditorProps {
   reload: () => void;
 }
 
-function HangingEditor({ variant, variants, room, artworks, assets, title, presentationId, reload }: EditorProps) {
+function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets, title, presentationId, reload }: EditorProps) {
   const { repo } = useApp();
   const toast = useToast();
   const [, setParams] = useSearchParams();
+  const [roomId, setRoomId] = useState(initialRoom.id);
+  const [savedRoomId, setSavedRoomId] = useState(initialRoom.id);
+  const room = rooms.find((r) => r.id === roomId) ?? initialRoom;
   const [placements, setPlacements] = useState<Placement[]>(variant.placements);
   const [saved, setSaved] = useState<Placement[]>(variant.placements);
   const [saveState, setSaveState] = useState<SaveState>('saved');
@@ -129,7 +136,7 @@ function HangingEditor({ variant, variants, room, artworks, assets, title, prese
   const [exporting, setExporting] = useState(false);
   const roomView = useRef<RoomViewHandle>(null);
 
-  const dirty = !samePlacements(placements, saved);
+  const dirty = roomId !== savedRoomId || !samePlacements(placements, saved);
   const effective: SaveState = saveState === 'saving' || saveState === 'error' ? saveState : dirty ? 'dirty' : 'saved';
   const selected = placements.find((p) => p.id === selectedId) ?? null;
   const selectedArtwork = selected ? artworks.find((a) => a.id === selected.artworkId) ?? null : null;
@@ -137,7 +144,8 @@ function HangingEditor({ variant, variants, room, artworks, assets, title, prese
   const save = useCallback(async (): Promise<boolean> => {
     setSaveState('saving');
     try {
-      const v = await repo.updateVariant(variant.id, { placements });
+      const v = await repo.updateVariant(variant.id, { placements, roomId });
+      setSavedRoomId(roomId);
       setSaved(v.placements);
       setPlacements(v.placements);
       setSaveState('saved');
@@ -147,7 +155,7 @@ function HangingEditor({ variant, variants, room, artworks, assets, title, prese
       toast('error', `Non enregistré : ${(e as Error).message}`);
       return false;
     }
-  }, [repo, variant.id, placements, toast]);
+  }, [repo, variant.id, placements, roomId, toast]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -212,12 +220,14 @@ function HangingEditor({ variant, variants, room, artworks, assets, title, prese
     try {
       const v = await repo.createVariant({
         presentationId,
+        roomId,
         name: nextVariantName(variants.map((x) => x.name)),
         backgroundAssetId: null,
         items: [],
         placements: placements.map((p) => ({ ...p, id: crypto.randomUUID() })),
       });
       toast('success', dirty ? `Variante « ${v.name} » créée à partir de l’état affiché. « ${variant.name} » garde sa dernière version enregistrée.` : `Variante « ${v.name} » créée.`);
+      setSavedRoomId(roomId);
       setSaved(placements);
       setParams({ variant: v.id });
       reload();
@@ -291,6 +301,21 @@ function HangingEditor({ variant, variants, room, artworks, assets, title, prese
             ))}
           </ul>
 
+          <h2>Espace de la variante</h2>
+          <label className="small-field">Salle de la variante
+            <select value={roomId} onChange={(e) => {
+              const next = rooms.find((r) => r.id === e.target.value);
+              if (!next) return;
+              setRoomId(next.id);
+              setPlacements((list) => list.map((p) => clampPlacement(p, next)));
+              poseRef.current = entrancePose(next, pose.eyeCm);
+              setPose({ ...poseRef.current });
+              setFigure((f) => ({ ...f, xCm: next.lengthCm / 2, zCm: next.widthCm / 2 }));
+            }}>
+              {rooms.map((r) => <option key={r.id} value={r.id}>{r.title}</option>)}
+            </select>
+          </label>
+          <p className="muted small">Les positions hors limites sont ramenées dans la nouvelle salle. Enregistre pour conserver ce changement.</p>
           <h2>Repères</h2>
           <label className="check"><input type="checkbox" checked={showFigure} onChange={(e) => setShowFigure(e.target.checked)} /> Silhouette humaine</label>
           {showFigure && (

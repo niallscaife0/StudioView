@@ -23,7 +23,7 @@ export interface VariantItemRow {
   id: string; asset_id: string; name: string | null; z_index: number; transform: unknown; hidden: boolean; locked: boolean;
 }
 export interface VariantRow {
-  id: string; presentation_id: string; name: string; background_asset_id: string | null;
+  id: string; presentation_id: string; room_id?: string | null; name: string; background_asset_id: string | null;
   note: string | null; created_at: string; updated_at: string; variant_items?: VariantItemRow[] | null; placements?: PlacementRow[] | null;
 }
 
@@ -32,7 +32,7 @@ export const ROOM_COLS = 'id,title,length_cm,width_cm,height_cm,wall_color,floor
 export const ASSET_COLS = 'id,artwork_id,kind,storage_path,thumb_path,mime_type,bytes,width,height,transparency,title,created_at';
 export const PRESENTATION_COLS = 'id,mode,artwork_id,room_id,title,created_at,updated_at';
 export const VARIANT_COLS =
-  'id,presentation_id,name,background_asset_id,note,created_at,updated_at,variant_items(id,asset_id,name,z_index,transform,hidden,locked),placements(id,artwork_id,asset_id,ordinal,x_cm,z_cm,rotation_deg,elevation_cm,scale)';
+  'id,presentation_id,room_id,name,background_asset_id,note,created_at,updated_at,variant_items(id,asset_id,name,z_index,transform,hidden,locked),placements(id,artwork_id,asset_id,ordinal,x_cm,z_cm,rotation_deg,elevation_cm,scale)';
 
 export const toArtwork = (r: ArtworkRow): Artwork => ({
   id: r.id, title: r.title, heightCm: r.height_cm === null || r.height_cm === undefined ? null : Number(r.height_cm),
@@ -79,6 +79,7 @@ export const toItem = (r: VariantItemRow): VariantItem => ({
 export const toVariant = (r: VariantRow): Variant => ({
   id: r.id,
   presentationId: r.presentation_id,
+  roomId: r.room_id ?? null,
   name: r.name,
   backgroundAssetId: r.background_asset_id,
   // Ordre de superposition : z_index croissant (0 = fond).

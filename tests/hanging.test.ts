@@ -157,6 +157,20 @@ describe('LocalRepository — salles et accrochages', () => {
     await expect(again.deleteAsset(photo.id)).rejects.toThrow(/utilisée/);
   });
 
+  it('conserve des salles différentes par variante et protège la salle utilisée', async () => {
+    const r = await repo.createRoom(roomInput);
+    const s = await repo.createRoom({ ...roomInput, title: 'Autre salle' });
+    const p = await repo.createHanging(r.id, 'Essai');
+    const a = await repo.createVariant({ presentationId: p.id, name: 'A', backgroundAssetId: null, items: [] });
+    const b = await repo.createVariant({ presentationId: p.id, name: 'B', backgroundAssetId: null, items: [], roomId: s.id });
+    const again = new LocalRepository(dbName);
+    expect((await again.getVariant(a.id))?.roomId ?? null).toBeNull();
+    expect((await again.getVariant(b.id))?.roomId).toBe(s.id);
+    await expect(again.deleteRoom(s.id)).rejects.toBeInstanceOf(RoomInUseError);
+    await expect(again.updateVariant(b.id, { roomId: 'inconnue' })).rejects.toBeInstanceOf(NotFoundError);
+    await again.updateVariant(b.id, { roomId: r.id });
+    expect((await again.getVariant(b.id))?.roomId).toBe(r.id);
+  });
   it('refuse de supprimer une salle utilisée, et un placement d’une œuvre inexistante', async () => {
     const r = await repo.createRoom(roomInput);
     const h = await repo.createHanging(r.id, 'Essai');

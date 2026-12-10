@@ -18,6 +18,7 @@ export interface NewVariantInput {
   backgroundAssetId: string | null;
   items: VariantItem[];
   placements?: Placement[];
+  roomId?: string | null;
   note?: string | null;
 }
 
@@ -32,7 +33,7 @@ export interface RoomInput {
 }
 
 /** `items`, s'il est fourni, REMPLACE toute la liste (ordre compris), de façon atomique. */
-export type VariantPatch = Partial<Pick<Variant, 'name' | 'backgroundAssetId' | 'items' | 'placements' | 'note'>>;
+export type VariantPatch = Partial<Pick<Variant, 'name' | 'backgroundAssetId' | 'items' | 'placements' | 'note' | 'roomId'>>;
 
 export type AssetPatch = Partial<Pick<Asset, 'title' | 'artworkId' | 'kind'>>;
 
