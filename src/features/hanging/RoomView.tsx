@@ -300,10 +300,13 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     box.position.set(L / 2, H / 2, W / 2);
     box.receiveShadow = true;
     st.shell.add(box);
-    // Plinthe : fine bande au pied des murs, pour ancrer le sol.
-    const skirt = new THREE.Mesh(new THREE.BoxGeometry(L - 0.002, 0.08, W - 0.002), new THREE.MeshBasicMaterial({ color: shade(room.wallColor, l.room * 0.78, l.tint), side: THREE.BackSide }));
-    skirt.position.set(L / 2, 0.04, W / 2);
-    st.shell.add(skirt);
+    // Plinthes verticales uniquement : aucune face coplanaire avec le sol.
+    const trimMaterial = new THREE.MeshStandardMaterial({ color: shade(room.wallColor, l.room * 0.78, l.tint), roughness: 0.9, side: THREE.DoubleSide });
+    for (const [width, x, z, angle] of [[L,L/2,0.002,0],[L,L/2,W-0.002,0],[W,0.002,W/2,Math.PI/2],[W,L-0.002,W/2,Math.PI/2]]) {
+      const trim = new THREE.Mesh(new THREE.PlaneGeometry(width,0.08), trimMaterial);
+      trim.position.set(x,0.04,z); trim.rotation.y=angle;
+      st.shell.add(trim);
+    }
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(L,W), new THREE.MeshStandardMaterial({ color: room.floorColor, roughness: 0.82, metalness: 0, side: THREE.DoubleSide }));
     floor.receiveShadow = true;
     floor.rotation.x = -Math.PI / 2; floor.position.set(L/2, -0.01, W/2); st.overview.add(floor);
