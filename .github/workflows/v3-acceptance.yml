@@ -68,8 +68,18 @@ jobs:
             e2e/playwright/playwright-report
           if-no-files-found: ignore
           retention-days: 7
+  visit-negative-checks:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/check-visit.mjs
   deploy-recipe:
-    needs: [checks, browsers]
+    needs: [checks, browsers, visit-negative-checks]
     if: github.ref == 'refs/heads/recette/v3' && vars.V3_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
