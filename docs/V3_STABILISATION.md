@@ -22,3 +22,9 @@ Ajouter ?renderDiagnostics à la route de la salle et inspecter dataset du canva
 ## Sécurité
 
 Audit de recette uniquement. RLS active, stockage media privé, lecture anonyme de artworks refusée. Les sessions Supabase sont persistées et renouvelées. Le client interdit la création à la demande mais les inscriptions restent ouvertes dans la configuration du serveur au moment de ce contrôle. Fermer les inscriptions avant toute levée de la protection Access. Les adresses du propriétaire Access et du propriétaire de l’œuvre diffèrent.
+
+## Admission de recette après audit
+
+Migration 20261213212656 appliquée au projet tslwqdgpanyocalecnnn. La liste privée v3_admission.allowed_emails reprend les trois comptes confirmés, dont deux comptes techniques. Aucun changement de propriétaire ou de session. Le déclencheur refuse une adresse inconnue à la création ou au changement d’adresse, même lorsque le paramètre Auth autorise les inscriptions. Test transactionnel avec une adresse invalide refusé et annulé. Le rôle authenticated ne peut pas accéder au schéma. Avec une identité technique authentifiée, aucune œuvre, aucun asset et aucun objet media visible.
+
+Pour ajouter une personne, un administrateur doit inscrire son adresse normalisée dans la liste privée puis provisionner son compte Supabase. Retirer une adresse ne révoque pas une session existante. Pour révoquer un accès, bloquer le compte et révoquer ses sessions dans Auth, puis retirer son adresse. Conserver la liste hors du client et du dépôt. La suppression du déclencheur rouvrirait les inscriptions si Auth les autorise encore.
