@@ -31,6 +31,7 @@ export function ModelImporter({ artworkId, onImported }: { artworkId: string | n
       const thumb = await placeholder();
       await repo.createAsset({ artworkId, kind: 'model3d', title: titleFromFilename(file.name), mimeType: GLB_MIME,
         width: 128, height: 128, transparency: null, original: new Blob([buffer], { type: GLB_MIME }), thumbnail: thumb });
+      void import('../features/assets/displayModel').then(m=>m.prepareDisplay(buffer)).catch(()=>undefined);
       onImported();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }

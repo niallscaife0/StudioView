@@ -1,3 +1,4 @@
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -20,15 +21,21 @@ export function disposeModel(object: THREE.Object3D): void {
   materials.forEach((m) => m.dispose());
 }
 /** Chaque appel possède ses ressources ; aucun chargement réseau hors blob/data générés par le loader. */
-export async function loadGlb(buffer: ArrayBuffer): Promise<THREE.Group> {
-  validateGlb(buffer);
+export async function loadGlb(buffer: ArrayBuffer, renderer?: THREE.WebGLRenderer): Promise<THREE.Group> {
+  validateGlb(buffer, !!renderer);
   const manager = new THREE.LoadingManager();
+  let failed=false;
+  manager.onError=()=>{failed=true;};
   manager.setURLModifier((url) => {
     if (!url.startsWith('blob:') && !url.startsWith('data:')) throw new Error('Ressource externe GLB interdite.');
     return url;
   });
-  const result = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, '');
+  const loader = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
+  const ktx = renderer ? new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer) : null;
+  if (ktx) loader.setKTX2Loader(ktx);
+  const result = await loader.parseAsync(buffer, '').finally(()=>ktx?.dispose());
   const scene = result.scene;
+  if(failed){ disposeModel(scene); throw Error('Texture GLB illisible.'); }
   const box = new THREE.Box3().setFromObject(scene);
   const size = box.getSize(new THREE.Vector3());
   if (![size.x, size.y, size.z].every(Number.isFinite) || size.y <= 0) {

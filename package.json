@@ -17,7 +17,11 @@
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.2.5",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
     "@supabase/supabase-js": "^2.49.4",
+    "ktx2-encoder": "^0.6.0",
+    "meshoptimizer": "^0.23.0",
     "qrcode-generator": "1.4.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
