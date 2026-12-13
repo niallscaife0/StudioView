@@ -170,9 +170,10 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     let ao: ReturnType<typeof createAmbientOcclusion> | null = null;
     let aoFailed = false;
     let width = 1, height = 1;
+    let interactiveMotion = false;
     const renderFrame = () => {
       // Photo panels use transparency: avoid false solid-plane occlusion.
-      if (aoEnabledRef.current && modeRef.current !== 'elevation' && models.children.length > 0 && panels.children.length === 0 && !aoFailed) {
+      if (!interactiveMotion && aoEnabledRef.current && modeRef.current !== 'elevation' && models.children.length > 0 && panels.children.length === 0 && !aoFailed) {
         try {
           if (!ao) { ao = createAmbientOcclusion(renderer, scene, state.camera); ao.resize(width,height); }
           ao.render(state.camera); return;
@@ -235,6 +236,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       }
       if (state.dirty) lastMotion = now;
       const moving = now - lastMotion < 180;
+      if (interactiveMotion !== moving) { interactiveMotion = moving; state.dirty = true; }
       const desiredRatio = moving ? motionRatio : fullRatio;
       if (desiredRatio !== currentRatio && width >= 2 && height >= 2) {
         currentRatio = desiredRatio;
@@ -423,29 +425,52 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       const artwork = artworks.find((w) => w.id === p.artworkId);
       return a?.kind === 'model3d' && artwork?.heightCm ? [{ p, a, height: artwork.heightCm }] : [];
     });
-    setModelsLoading(entries.length > 0);
-    setModelErrors([]);
-    void Promise.allSettled(entries.map(async ({ p, a, height }) => {
-      const model = await loadGlb(await (await repo.getAssetBlob(a, 'original')).arrayBuffer());
-      if (cancelled) { disposeModel(model); return; }
-      const root = fitModelToHeight(model, height * M * (p.scale ?? 1));
+    const modelKey = ({ p, a, height }: typeof entries[number]) => JSON.stringify([p.id, a.id, height, p.scale ?? 1]);
+    const wanted = new Set(entries.map(modelKey));
+    const existing = new Map<string, THREE.Object3D>();
+    for (const root of [...st.models.children]) {
+      const key = root.userData.modelKey as string;
+      if (!wanted.has(key)) { st.models.remove(root); disposeModel(root); }
+      else existing.set(key, root);
+    }
+    const positionModel = (root: THREE.Object3D, p: Placement) => {
       root.position.set(p.xCm * M, p.elevationCm * M, p.zCm * M);
-      // Pivot au centre du volume, puis translation verticale pour conserver la base déclarée.
       root.rotation.set((p.rotationXDeg ?? 0)*Math.PI/180, Math.PI + p.rotationDeg*Math.PI/180, (p.rotationZDeg ?? 0)*Math.PI/180, 'YXZ');
       root.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(root);
       root.position.y += p.elevationCm * M - bounds.min.y;
-      prepareModelShadows(root);
-      improveTextureSampling(root, st.renderer.capabilities.getMaxAnisotropy());
-      root.traverse((n) => { n.userData.placementId = p.id; });
-      st.models.add(root);
+      root.updateMatrixWorld(true);
       st.dirty = true;
+    };
+    setModelsLoading(entries.some(entry => !existing.has(modelKey(entry))));
+    setModelErrors([]);
+    void Promise.allSettled(entries.map(async (entry) => {
+      const { p, a, height } = entry;
+      const key = modelKey(entry);
+      const cached = existing.get(key);
+      if (cached) { positionModel(cached, p); return; }
+      const model = await loadGlb(await (await repo.getAssetBlob(a, 'original')).arrayBuffer());
+      if (cancelled) { disposeModel(model); return; }
+      try {
+        const root = fitModelToHeight(model, height * M * (p.scale ?? 1));
+        positionModel(root, p);
+        prepareModelShadows(root);
+        improveTextureSampling(root, st.renderer.capabilities.getMaxAnisotropy());
+        root.traverse((n) => { n.userData.placementId = p.id; });
+        root.userData.modelKey = key;
+        st.models.add(root);
+        st.dirty = true;
+      } catch (error) {
+        disposeModel(model);
+        throw error;
+      }
     })).then((results) => {
       if (cancelled) return;
       setModelsLoading(false);
       setModelErrors(results.flatMap((r,i) => r.status === 'rejected' ? [`Modèle « ${entries[i].a.title} » indisponible : ${String(r.reason)}`] : []));
     });
-    return () => { cancelled = true; disposeModel(st.models); st.models.clear(); st.dirty = true; };
+    st.dirty = true;
+    return () => { cancelled = true; };
   }, [repo, placements, assets, artworks]);
 
   useImperativeHandle(ref, () => ({
