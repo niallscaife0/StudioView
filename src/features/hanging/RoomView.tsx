@@ -146,6 +146,8 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5));
     configureRenderer(renderer);
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     el.appendChild(renderer.domElement);
     renderer.domElement.className = 'room-canvas';
     const scene = new THREE.Scene();
@@ -171,7 +173,9 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     let aoFailed = false;
     let width = 1, height = 1;
     let interactiveMotion = false;
+    let lastShadowMode: string | null = null;
     const renderFrame = () => {
+      if (lastShadowMode !== modeRef.current) { renderer.shadowMap.needsUpdate = true; lastShadowMode = modeRef.current; }
       // Photo panels use transparency: avoid false solid-plane occlusion.
       if (!interactiveMotion && aoEnabledRef.current && modeRef.current !== 'elevation' && models.children.length > 0 && panels.children.length === 0 && !aoFailed) {
         try {
@@ -208,6 +212,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     };
     const onContextRestored = () => {
       contextLost = false;
+      renderer.shadowMap.needsUpdate = true;
       ao?.dispose(); ao = null; aoFailed = false;
       state.dirty = true;
       setError(null);
@@ -333,6 +338,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     st.light.intensity = lighting.directionalIntensity;
     const a = lighting.azimuthDeg * Math.PI / 180, e = lighting.elevationDeg * Math.PI / 180;
     fitRoomShadow(st.light, room.lengthCm*M, room.widthCm*M, room.heightCm*M, a, e);
+    st.renderer.shadowMap.needsUpdate = true;
     st.scene.environmentIntensity = lighting.ambientIntensity * 0.45;
     updateBounceLighting(st.bounce, room.wallColor, room.floorColor, lighting.ambientIntensity, lighting.directionalIntensity);
     st.dirty = true;
@@ -370,6 +376,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     const edges = new THREE.EdgesGeometry(geom); geom.dispose();
     const outline = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x929292, transparent:true, opacity:0.65 }));
     outline.position.set(L/2,H/2,W/2); st.overview.add(outline);
+    st.renderer.shadowMap.needsUpdate = true;
     st.scene.background = shade(room.wallColor, l.room * 0.8);
     st.dirty = true;
   }, [room.lengthCm, room.widthCm, room.heightCm, room.wallColor, room.floorColor, room.light]);
@@ -441,6 +448,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       return a?.kind === 'model3d' && artwork?.heightCm ? [{ p, a, height: artwork.heightCm }] : [];
     });
     const modelKey = ({ p, a, height }: typeof entries[number]) => JSON.stringify([p.id, a.id, height, p.scale ?? 1]);
+    st.renderer.shadowMap.needsUpdate = true;
     const wanted = new Set(entries.map(modelKey));
     const existing = new Map<string, THREE.Object3D>();
     for (const root of [...st.models.children]) {
@@ -474,6 +482,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         root.traverse((n) => { n.userData.placementId = p.id; });
         root.userData.modelKey = key;
         st.models.add(root);
+        st.renderer.shadowMap.needsUpdate = true;
         st.dirty = true;
       } catch (error) {
         disposeModel(model);
