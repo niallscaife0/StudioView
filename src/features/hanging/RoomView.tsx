@@ -224,6 +224,8 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     let inFrame = false;
     let last = performance.now();
     let lastMotion = -Infinity;
+    let renderedFrames = 0;
+    let totalRenderMs = 0;
     const fullRatio = renderer.getPixelRatio();
     const motionRatio = Math.min(fullRatio, 1);
     let currentRatio = fullRatio;
@@ -282,7 +284,17 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         }
         if (state.figure) state.figure.rotation.y = Math.atan2(state.camera.position.x - state.figure.position.x, state.camera.position.z - state.figure.position.z);
         try {
+          const started = performance.now();
           state.renderFrame();
+          totalRenderMs += performance.now() - started;
+          renderedFrames++;
+          if (import.meta.env.DEV || new URLSearchParams(window.location.search).has('renderDiagnostics')) {
+            renderer.domElement.dataset.renderFrames = String(renderedFrames);
+            renderer.domElement.dataset.meanSubmitMs = (totalRenderMs / renderedFrames).toFixed(2);
+            renderer.domElement.dataset.triangles = String(renderer.info.render.triangles);
+            renderer.domElement.dataset.geometries = String(renderer.info.memory.geometries);
+            renderer.domElement.dataset.textures = String(renderer.info.memory.textures);
+          }
           setError(null);
         } catch {
           setError('Le rendu 3D a échoué. Utilise la vue en plan ou rouvre la scène.');
