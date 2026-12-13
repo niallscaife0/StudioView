@@ -5,7 +5,7 @@ import type { MediaReader } from '../../data/mediaReader';
 import type { Artwork, Asset, Placement, Room, SceneLighting } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
 import { configureRenderer, createStudioEnvironment, fitRoomShadow, prepareModelShadows, improveTextureSampling, updateBounceLighting } from './renderQuality';
-import { createProgressiveRenderer, renderExportFrame } from './progressiveRenderer';
+import { renderExportFrame } from './progressiveRenderer';
 import { createAmbientOcclusion } from './ambientOcclusion';
 import { pinchZoom, stickVector } from './touch';
 import { DEFAULT_ORBIT, orbitFrame, type OrbitState, type SpatialCameraMode } from './cameras';
@@ -144,7 +144,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       setError('L’affichage 3D (WebGL) n’est pas disponible dans ce navigateur. La vue en plan reste utilisable.');
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5));
     configureRenderer(renderer);
     el.appendChild(renderer.domElement);
     renderer.domElement.className = 'room-canvas';
@@ -170,9 +170,10 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     let ao: ReturnType<typeof createAmbientOcclusion> | null = null;
     let aoFailed = false;
     let width = 1, height = 1;
+    let interactiveMotion = false;
     const renderFrame = () => {
       // Photo panels use transparency: avoid false solid-plane occlusion.
-      if (aoEnabledRef.current && modeRef.current !== 'elevation' && models.children.length > 0 && panels.children.length === 0 && !aoFailed) {
+      if (!interactiveMotion && aoEnabledRef.current && modeRef.current !== 'elevation' && models.children.length > 0 && panels.children.length === 0 && !aoFailed) {
         try {
           if (!ao) { ao = createAmbientOcclusion(renderer, scene, state.camera); ao.resize(width,height); }
           ao.render(state.camera); return;
@@ -196,16 +197,32 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     });
     ro.observe(el);
 
-    let progressive: ReturnType<typeof createProgressiveRenderer> | null = null;
-    let progressiveFailed = false;
-    let prepared = false;
-    let lastChange = performance.now();
-    const eligible = () => !progressiveFailed && !window.matchMedia('(pointer: coarse)').matches && renderer.extensions.has('EXT_color_buffer_float') && modeRef.current === 'room' && models.children.length > 0 && panels.children.length === 0 && !state.figure && width * height <= 2400000;
+    let contextLost = false;
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      contextLost = true;
+      keys.current.clear();
+      stick.current = { f: 0, s: 0 };
+      setError('Contexte graphique interrompu. La vue en plan reste utilisable.');
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      ao?.dispose(); ao = null; aoFailed = false;
+      state.dirty = true;
+      setError(null);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
     let raf = 0;
     let last = performance.now();
+    let lastMotion = -Infinity;
+    const fullRatio = renderer.getPixelRatio();
+    const motionRatio = Math.min(fullRatio, 1);
+    let currentRatio = fullRatio;
     const frame = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      if (contextLost || document.visibilityState === 'hidden') { raf = requestAnimationFrame(frame); return; }
       const k = keys.current;
       const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + stick.current.f;
       const s = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + stick.current.s;
@@ -217,9 +234,18 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         poseRef.current = pose;
         state.dirty = true;
       }
+      if (state.dirty) lastMotion = now;
+      const moving = now - lastMotion < 180;
+      if (interactiveMotion !== moving) { interactiveMotion = moving; state.dirty = true; }
+      const desiredRatio = moving ? motionRatio : fullRatio;
+      if (desiredRatio !== currentRatio && width >= 2 && height >= 2) {
+        currentRatio = desiredRatio;
+        renderer.setPixelRatio(currentRatio);
+        renderer.setSize(width, height, false);
+        ao?.resize(width, height);
+        state.dirty = true;
+      }
       if (state.dirty) {
-        lastChange = now;
-        prepared = false;
         const p = poseRef.current;
         camera.position.set(p.xCm * M, p.eyeCm * M, p.zCm * M);
         camera.lookAt(
@@ -238,19 +264,13 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
           state.camera = ortho;
         }
         if (state.figure) state.figure.rotation.y = Math.atan2(state.camera.position.x - state.figure.position.x, state.camera.position.z - state.figure.position.z);
-        state.renderFrame();
-        state.dirty = false;
-      } else if (eligible() && now - lastChange > 1200 && document.visibilityState === 'visible') {
         try {
-          if (!progressive) progressive = createProgressiveRenderer(renderer);
-          if (!prepared) { progressive.prepare(scene, state.camera); prepared = true; }
-          if (progressive.samples < 48) progressive.sample();
-        } catch {
-          progressiveFailed = true;
-          progressive?.dispose(); progressive = null;
-          renderer.setRenderTarget(null);
           state.renderFrame();
+          setError(null);
+        } catch {
+          setError('Le rendu 3D a échoué. Utilise la vue en plan ou rouvre la scène.');
         }
+        state.dirty = false;
       }
       raf = requestAnimationFrame(frame);
     };
@@ -258,7 +278,8 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
 
     return () => {
       cancelAnimationFrame(raf);
-      progressive?.dispose();
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       ro.disconnect();
       disposeModel(models);
       models.clear();
@@ -345,6 +366,10 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     disposeObject(st.panels);
     st.panels.clear();
     st.figure = null;
+    const activeAssets = new Set(placements.map(p => assetForPlacement(p, assets)?.id));
+    for (const [id, texture] of st.textures) {
+      if (!activeAssets.has(id)) { texture.dispose(); st.textures.delete(id); }
+    }
     const l = LIGHT[room.light];
     for (const p of placements) {
       const artwork = artworks.find((a) => a.id === p.artworkId);
@@ -400,35 +425,58 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       const artwork = artworks.find((w) => w.id === p.artworkId);
       return a?.kind === 'model3d' && artwork?.heightCm ? [{ p, a, height: artwork.heightCm }] : [];
     });
-    setModelsLoading(entries.length > 0);
-    setModelErrors([]);
-    void Promise.allSettled(entries.map(async ({ p, a, height }) => {
-      const model = await loadGlb(await (await repo.getAssetBlob(a, 'original')).arrayBuffer());
-      if (cancelled) { disposeModel(model); return; }
-      const root = fitModelToHeight(model, height * M * (p.scale ?? 1));
+    const modelKey = ({ p, a, height }: typeof entries[number]) => JSON.stringify([p.id, a.id, height, p.scale ?? 1]);
+    const wanted = new Set(entries.map(modelKey));
+    const existing = new Map<string, THREE.Object3D>();
+    for (const root of [...st.models.children]) {
+      const key = root.userData.modelKey as string;
+      if (!wanted.has(key)) { st.models.remove(root); disposeModel(root); }
+      else existing.set(key, root);
+    }
+    const positionModel = (root: THREE.Object3D, p: Placement) => {
       root.position.set(p.xCm * M, p.elevationCm * M, p.zCm * M);
-      // Pivot au centre du volume, puis translation verticale pour conserver la base déclarée.
       root.rotation.set((p.rotationXDeg ?? 0)*Math.PI/180, Math.PI + p.rotationDeg*Math.PI/180, (p.rotationZDeg ?? 0)*Math.PI/180, 'YXZ');
       root.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(root);
       root.position.y += p.elevationCm * M - bounds.min.y;
-      prepareModelShadows(root);
-      improveTextureSampling(root, st.renderer.capabilities.getMaxAnisotropy());
-      root.traverse((n) => { n.userData.placementId = p.id; });
-      st.models.add(root);
+      root.updateMatrixWorld(true);
       st.dirty = true;
+    };
+    setModelsLoading(entries.some(entry => !existing.has(modelKey(entry))));
+    setModelErrors([]);
+    void Promise.allSettled(entries.map(async (entry) => {
+      const { p, a, height } = entry;
+      const key = modelKey(entry);
+      const cached = existing.get(key);
+      if (cached) { positionModel(cached, p); return; }
+      const model = await loadGlb(await (await repo.getAssetBlob(a, 'original')).arrayBuffer());
+      if (cancelled) { disposeModel(model); return; }
+      try {
+        const root = fitModelToHeight(model, height * M * (p.scale ?? 1));
+        positionModel(root, p);
+        prepareModelShadows(root);
+        improveTextureSampling(root, st.renderer.capabilities.getMaxAnisotropy());
+        root.traverse((n) => { n.userData.placementId = p.id; });
+        root.userData.modelKey = key;
+        st.models.add(root);
+        st.dirty = true;
+      } catch (error) {
+        disposeModel(model);
+        throw error;
+      }
     })).then((results) => {
       if (cancelled) return;
       setModelsLoading(false);
       setModelErrors(results.flatMap((r,i) => r.status === 'rejected' ? [`Modèle « ${entries[i].a.title} » indisponible : ${String(r.reason)}`] : []));
     });
-    return () => { cancelled = true; disposeModel(st.models); st.models.clear(); st.dirty = true; };
+    st.dirty = true;
+    return () => { cancelled = true; };
   }, [repo, placements, assets, artworks]);
 
   useImperativeHandle(ref, () => ({
     async capture(width: number) {
       const st = three.current;
-      if (!st) throw new Error('La vue 3D n’est pas disponible.');
+      if (!st || st.renderer.getContext().isContextLost()) throw new Error('La vue 3D n’est pas disponible.');
       const el = st.renderer.domElement;
       const aspect = el.clientWidth / Math.max(1, el.clientHeight);
       const prevRatio = st.renderer.getPixelRatio();
@@ -523,7 +571,6 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     stick.current = stickVector(x,y);setStickVisual(stick.current);
   }
 
-  if (error) return <div className="room-view"><p className="error-box" role="alert">{error}</p></div>;
 
   return (
     <div
@@ -554,6 +601,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         {[-1,1].map((d) => <button key={d} type="button" className="button button-small" aria-label={d > 0 ? 'Zoom avant' : 'Zoom arrière'} onClick={() => { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * (d > 0 ? 1.2 : 1/1.2))) }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>{d > 0 ? '+' : '−'}</button>)}
         <button type="button" className="button button-small" onClick={() => { orbitRef.current = { ...DEFAULT_ORBIT }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>Recadrer</button>
       </div>}
+      {error && <span className="stage-status stage-error" role="alert">{error}</span>}
       {modelsLoading && <span className="stage-status" role="status">Chargement des modèles…</span>}
       {modelErrors[0] && <span className="stage-status stage-error" role="alert">{modelErrors[0]}</span>}
       {mode === 'room' && !active && <span className="room-hint">Clique dans la salle, puis flèches ou ZQSD pour te déplacer ; glisse pour regarder autour.</span>}
