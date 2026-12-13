@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { validateGlb } from './glbValidation';
 
 export function disposeModel(object: THREE.Object3D): void {
@@ -26,7 +27,7 @@ export async function loadGlb(buffer: ArrayBuffer): Promise<THREE.Group> {
     if (!url.startsWith('blob:') && !url.startsWith('data:')) throw new Error('Ressource externe GLB interdite.');
     return url;
   });
-  const result = await new GLTFLoader(manager).parseAsync(buffer, '');
+  const result = await new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, '');
   const scene = result.scene;
   const box = new THREE.Box3().setFromObject(scene);
   const size = box.getSize(new THREE.Vector3());

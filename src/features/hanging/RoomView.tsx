@@ -181,7 +181,8 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       }
       renderer.render(scene, state.camera);
     };
-    const state = { renderFrame, renderer, scene, camera: camera as THREE.PerspectiveCamera | THREE.OrthographicCamera, shell, overview, panels, models, ambient, bounce, light, figure: null as THREE.Mesh | null, dirty: true, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
+    let dirty = true;
+    const state = { renderFrame, renderer, scene, camera: camera as THREE.PerspectiveCamera | THREE.OrthographicCamera, shell, overview, panels, models, ambient, bounce, light, figure: null as THREE.Mesh | null, get dirty() { return dirty; }, set dirty(value: boolean) { dirty = value; if (value) wake(); }, textures: new Map<string, THREE.Texture>(), shadow: shadowTexture(), figureTex: silhouetteTexture() };
     three.current = state;
 
     const ro = new ResizeObserver(([entry]) => {
@@ -214,15 +215,26 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
     let raf = 0;
+    let disposed = false;
+    let inFrame = false;
     let last = performance.now();
     let lastMotion = -Infinity;
     const fullRatio = renderer.getPixelRatio();
     const motionRatio = Math.min(fullRatio, 1);
     let currentRatio = fullRatio;
+    function wake() {
+      if (disposed || inFrame || raf || contextLost || document.visibilityState === 'hidden') return;
+      last = performance.now();
+      raf = requestAnimationFrame(frame);
+    }
+    const onVisibility = () => { if (document.visibilityState === 'visible') { state.dirty = true; wake(); } };
+    document.addEventListener('visibilitychange', onVisibility);
     const frame = (now: number) => {
+      raf = 0;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (contextLost || document.visibilityState === 'hidden') { raf = requestAnimationFrame(frame); return; }
+      if (disposed || contextLost || document.visibilityState === 'hidden') return;
+      inFrame = true;
       const k = keys.current;
       const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + stick.current.f;
       const s = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + stick.current.s;
@@ -272,12 +284,15 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         }
         state.dirty = false;
       }
-      raf = requestAnimationFrame(frame);
+      inFrame = false;
+      if (state.dirty || interactiveMotion || (modeRef.current === 'room' && (f !== 0 || s !== 0 || turn !== 0))) raf = requestAnimationFrame(frame);
     };
-    raf = requestAnimationFrame(frame);
+    wake();
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', onVisibility);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       ro.disconnect();
@@ -569,6 +584,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     const x = ((e.clientX - r.left) / r.width) * 2 - 1;
     const y = ((e.clientY - r.top) / r.height) * 2 - 1;
     stick.current = stickVector(x,y);setStickVisual(stick.current);
+    if (three.current) three.current.dirty = true;
   }
 
 
@@ -586,6 +602,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
           if (e.code.startsWith('Arrow')) e.preventDefault();
           keys.current.add(e.code);
+          if (three.current) three.current.dirty = true;
         }
       }}
       onKeyUp={(e) => keys.current.delete(e.code)}
