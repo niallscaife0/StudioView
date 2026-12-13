@@ -437,7 +437,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
   useImperativeHandle(ref, () => ({
     async capture(width: number) {
       const st = three.current;
-      if (!st) throw new Error('La vue 3D n’est pas disponible.');
+      if (!st || st.renderer.getContext().isContextLost()) throw new Error('La vue 3D n’est pas disponible.');
       const el = st.renderer.domElement;
       const aspect = el.clientWidth / Math.max(1, el.clientHeight);
       const prevRatio = st.renderer.getPixelRatio();
@@ -532,7 +532,6 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     stick.current = stickVector(x,y);setStickVisual(stick.current);
   }
 
-  if (error) return <div className="room-view"><p className="error-box" role="alert">{error}</p></div>;
 
   return (
     <div
@@ -563,6 +562,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         {[-1,1].map((d) => <button key={d} type="button" className="button button-small" aria-label={d > 0 ? 'Zoom avant' : 'Zoom arrière'} onClick={() => { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * (d > 0 ? 1.2 : 1/1.2))) }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>{d > 0 ? '+' : '−'}</button>)}
         <button type="button" className="button button-small" onClick={() => { orbitRef.current = { ...DEFAULT_ORBIT }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>Recadrer</button>
       </div>}
+      {error && <span className="stage-status stage-error" role="alert">{error}</span>}
       {modelsLoading && <span className="stage-status" role="status">Chargement des modèles…</span>}
       {modelErrors[0] && <span className="stage-status stage-error" role="alert">{modelErrors[0]}</span>}
       {mode === 'room' && !active && <span className="room-hint">Clique dans la salle, puis flèches ou ZQSD pour te déplacer ; glisse pour regarder autour.</span>}
