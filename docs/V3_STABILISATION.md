@@ -28,3 +28,9 @@ Audit de recette uniquement. RLS active, stockage media privé, lecture anonyme 
 Migration 20261213212656 appliquée au projet tslwqdgpanyocalecnnn. La liste privée v3_admission.allowed_emails reprend les trois comptes confirmés, dont deux comptes techniques. Aucun changement de propriétaire ou de session. Le déclencheur refuse une adresse inconnue à la création ou au changement d’adresse, même lorsque le paramètre Auth autorise les inscriptions. Test transactionnel avec une adresse invalide refusé et annulé. Le rôle authenticated ne peut pas accéder au schéma. Avec une identité technique authentifiée, aucune œuvre, aucun asset et aucun objet media visible.
 
 Pour ajouter une personne, un administrateur doit inscrire son adresse normalisée dans la liste privée puis provisionner son compte Supabase. Retirer une adresse ne révoque pas une session existante. Pour révoquer un accès, bloquer le compte et révoquer ses sessions dans Auth, puis retirer son adresse. Conserver la liste hors du client et du dépôt. La suppression du déclencheur rouvrirait les inscriptions si Auth les autorise encore.
+
+## Hébergement
+
+Le Worker studioview-v3 utilise une politique Access de contournement dédiée à la recette. Le navigateur peut atteindre les fichiers statiques et la connexion sans compte Cloudflare. Supabase assure seul la connexion et les droits sur les données. La politique propriétaire reste disponible pour rétablir le contrôle en retirant la règle de contournement. L’administration Cloudflare reste séparée.
+
+La CSP de recette permet la compilation WebAssembly, les workers blob du transcodeur et la lecture locale des textures blob par le chargeur. Les connexions Supabase sont limitées au projet de recette. Le premier essai hébergé a révélé ces restrictions absentes du serveur Vite.
