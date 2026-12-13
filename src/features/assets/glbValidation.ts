@@ -1,5 +1,5 @@
-/** GLB 2.0 autonome, sans dépendance réseau, extensions requises ni animations.
- * Première version : pas de décodeurs Draco/KTX2/Meshopt. Limite de taille avant lecture.
+/** GLB 2.0 autonome, sans dépendance réseau, extensions requises non prises en charge ni animations.
+ * Meshopt pris en charge ; Draco et KTX2 restent exclus. Limite de taille avant lecture.
  */
 export const GLB_MIME = 'model/gltf-binary' as const;
 export function validateGlb(buffer: ArrayBuffer): void {
@@ -11,7 +11,7 @@ export function validateGlb(buffer: ArrayBuffer): void {
   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, len))) as Record<string, unknown>;
   if (!json || typeof json !== 'object' || (json.asset as {version?: string} | undefined)?.version !== '2.0') throw new Error('Document glTF 2.0 requis.');
   if (!Array.isArray(json.meshes) || !json.meshes.length) throw new Error('Le modèle ne contient aucun maillage.');
-  if (Array.isArray(json.extensionsRequired) && json.extensionsRequired.length) throw new Error('Extensions GLB requises non prises en charge.');
+  if (Array.isArray(json.extensionsRequired) && json.extensionsRequired.some(extension => extension !== 'EXT_meshopt_compression')) throw new Error('Extensions GLB requises non prises en charge.');
   // Refuser toute URI, même data:, dans le document : les buffers/images doivent être intégrés.
   function check(value: unknown): void {
     if (!value || typeof value !== 'object') return;
