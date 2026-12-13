@@ -214,6 +214,10 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
     let raf = 0;
     let last = performance.now();
+    let lastMotion = -Infinity;
+    const fullRatio = renderer.getPixelRatio();
+    const motionRatio = Math.min(fullRatio, 1);
+    let currentRatio = fullRatio;
     const frame = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
@@ -227,6 +231,16 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         if (turn !== 0) pose = look(pose, turn * 1.6 * dt, 0);
         pose = walk(pose, f, s, dt, roomRef.current, k.has('ShiftLeft') || k.has('ShiftRight'));
         poseRef.current = pose;
+        state.dirty = true;
+      }
+      if (state.dirty) lastMotion = now;
+      const moving = now - lastMotion < 180;
+      const desiredRatio = moving ? motionRatio : fullRatio;
+      if (desiredRatio !== currentRatio && width >= 2 && height >= 2) {
+        currentRatio = desiredRatio;
+        renderer.setPixelRatio(currentRatio);
+        renderer.setSize(width, height, false);
+        ao?.resize(width, height);
         state.dirty = true;
       }
       if (state.dirty) {
