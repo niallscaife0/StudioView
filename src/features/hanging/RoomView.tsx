@@ -5,7 +5,7 @@ import type { MediaReader } from '../../data/mediaReader';
 import type { Artwork, Asset, Placement, Room, SceneLighting } from '../../domain/types';
 import { loadGlb, fitModelToHeight, disposeModel } from '../assets/glbLoader';
 import { configureRenderer, createStudioEnvironment, fitRoomShadow, prepareModelShadows, improveTextureSampling, updateBounceLighting } from './renderQuality';
-import { createProgressiveRenderer, renderExportFrame } from './progressiveRenderer';
+import { renderExportFrame } from './progressiveRenderer';
 import { createAmbientOcclusion } from './ambientOcclusion';
 import { pinchZoom, stickVector } from './touch';
 import { DEFAULT_ORBIT, orbitFrame, type OrbitState, type SpatialCameraMode } from './cameras';
@@ -144,7 +144,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       setError('L’affichage 3D (WebGL) n’est pas disponible dans ce navigateur. La vue en plan reste utilisable.');
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5));
     configureRenderer(renderer);
     el.appendChild(renderer.domElement);
     renderer.domElement.className = 'room-canvas';
@@ -196,16 +196,28 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     });
     ro.observe(el);
 
-    let progressive: ReturnType<typeof createProgressiveRenderer> | null = null;
-    let progressiveFailed = false;
-    let prepared = false;
-    let lastChange = performance.now();
-    const eligible = () => !progressiveFailed && !window.matchMedia('(pointer: coarse)').matches && renderer.extensions.has('EXT_color_buffer_float') && modeRef.current === 'room' && models.children.length > 0 && panels.children.length === 0 && !state.figure && width * height <= 2400000;
+    let contextLost = false;
+    const onContextLost = (event: Event) => {
+      event.preventDefault();
+      contextLost = true;
+      keys.current.clear();
+      stick.current = { f: 0, s: 0 };
+      setError('Contexte graphique interrompu. La vue en plan reste utilisable.');
+    };
+    const onContextRestored = () => {
+      contextLost = false;
+      ao?.dispose(); ao = null; aoFailed = false;
+      state.dirty = true;
+      setError(null);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
     let raf = 0;
     let last = performance.now();
     const frame = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      if (contextLost || document.visibilityState === 'hidden') { raf = requestAnimationFrame(frame); return; }
       const k = keys.current;
       const f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) + stick.current.f;
       const s = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0) + stick.current.s;
@@ -218,8 +230,6 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
         state.dirty = true;
       }
       if (state.dirty) {
-        lastChange = now;
-        prepared = false;
         const p = poseRef.current;
         camera.position.set(p.xCm * M, p.eyeCm * M, p.zCm * M);
         camera.lookAt(
@@ -238,19 +248,13 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
           state.camera = ortho;
         }
         if (state.figure) state.figure.rotation.y = Math.atan2(state.camera.position.x - state.figure.position.x, state.camera.position.z - state.figure.position.z);
-        state.renderFrame();
-        state.dirty = false;
-      } else if (eligible() && now - lastChange > 1200 && document.visibilityState === 'visible') {
         try {
-          if (!progressive) progressive = createProgressiveRenderer(renderer);
-          if (!prepared) { progressive.prepare(scene, state.camera); prepared = true; }
-          if (progressive.samples < 48) progressive.sample();
-        } catch {
-          progressiveFailed = true;
-          progressive?.dispose(); progressive = null;
-          renderer.setRenderTarget(null);
           state.renderFrame();
+          setError(null);
+        } catch {
+          setError('Le rendu 3D a échoué. Utilise la vue en plan ou rouvre la scène.');
         }
+        state.dirty = false;
       }
       raf = requestAnimationFrame(frame);
     };
@@ -258,7 +262,8 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
 
     return () => {
       cancelAnimationFrame(raf);
-      progressive?.dispose();
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       ro.disconnect();
       disposeModel(models);
       models.clear();
@@ -345,6 +350,10 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     disposeObject(st.panels);
     st.panels.clear();
     st.figure = null;
+    const activeAssets = new Set(placements.map(p => assetForPlacement(p, assets)?.id));
+    for (const [id, texture] of st.textures) {
+      if (!activeAssets.has(id)) { texture.dispose(); st.textures.delete(id); }
+    }
     const l = LIGHT[room.light];
     for (const p of placements) {
       const artwork = artworks.find((a) => a.id === p.artworkId);
