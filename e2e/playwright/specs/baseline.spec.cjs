@@ -375,3 +375,32 @@ test('mobile : commandes tactiles masquables et cadrage après changement de vie
  await page.getByRole('button',{name:'Masquer les commandes'}).click();await expect(page.locator('.joystick')).toHaveCount(0);await page.getByRole('button',{name:'Afficher les commandes'}).click();await expect(page.locator('.joystick')).toBeVisible();
  await page.getByRole('tab',{name:'Orbitale',exact:true}).click();await page.getByRole('button',{name:'Zoom avant'}).click();await page.setViewportSize({width:780,height:390});await expect(page.locator('.room-canvas')).toBeVisible();await expect(page.locator('.save-state')).toHaveText('Enregistré');
 });
+
+
+test('rendu au repos et réveil sur navigation, mesure de référence', async ({page}, testInfo) => {
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    window.__svFrames = 0;
+    window.requestAnimationFrame = cb => raf(t => { window.__svFrames++; cb(t); });
+  });
+  await page.goto('/accrochages');
+  await page.getByRole('button',{name:'Nouvelle salle'}).click();
+  await page.getByLabel('Nom de la salle').fill('Galerie benchmark');
+  await page.getByRole('button',{name:'Créer la salle'}).click();
+  await page.getByRole('button',{name:'Nouvel accrochage'}).click();
+  await page.getByRole('tab',{name:'Orbitale',exact:true}).click();
+  await expect(page.locator('.room-canvas')).toBeVisible();
+  await page.waitForTimeout(1000);
+  const a = await page.evaluate(() => window.__svFrames);
+  await page.waitForTimeout(1000);
+  const b = await page.evaluate(() => window.__svFrames);
+  await page.getByRole('button',{name:'Zoom avant'}).click();
+  await page.waitForTimeout(600);
+  const c = await page.evaluate(() => window.__svFrames);
+  const metrics = { profile:testInfo.project.name, idleCallbacksPerSecond:b-a, zoomCallbacks:c-b, canvas:await page.locator('.room-canvas').evaluate(el=>({width:el.width,height:el.height})) };
+  await testInfo.attach('render-benchmark.json',{body:JSON.stringify(metrics,null,2),contentType:'application/json'});
+  await testInfo.attach('reference-room.png',{body:await page.locator('.room-canvas').screenshot(),contentType:'image/png'});
+  expect(b-a).toBeLessThan(15);
+  expect(c-b).toBeGreaterThan(0);
+  await expect(page.locator('.room-view [role=alert]')).toHaveCount(0);
+});
