@@ -1,19 +1,19 @@
 import { chromium } from 'playwright';
-import { createServer } from 'vite';
-const server=await createServer({server:{host:'127.0.0.1'}});
-await server.listen();
+import { build, preview } from 'vite';
+import { readFileSync } from 'node:fs';
+const outDir='node_modules/.cache/v3-bench';
+const csp=readFileSync('public/_headers','utf8').split('Content-Security-Policy: ')[1].trim();
+await build({build:{outDir,rollupOptions:{input:'e2e/playwright/bench.html'}}});
+const server=await preview({build:{outDir},preview:{host:'127.0.0.1',headers:{'Content-Security-Policy':csp}}});
 try {
  const browser=await chromium.launch({channel:process.env.CHROME_CHANNEL||'chrome',args:['--enable-unsafe-swiftshader']});
  try {
  const page=await browser.newPage();
  page.on('pageerror',console.error);
  page.on('console',msg=>{if(['warning','error'].includes(msg.type()))console.log(msg.text().slice(0,200))});
- await page.goto(server.resolvedUrls.local[0]+'?renderDiagnostics');
+ await page.goto(server.resolvedUrls.local[0]+'e2e/playwright/bench.html?renderDiagnostics');
  console.log(await page.evaluate(async()=>{
- const T=await import('/node_modules/three/build/three.module.js');
- const {GLTFExporter}=await import('/node_modules/three/examples/jsm/exporters/GLTFExporter.js');
- const {displayModel,addLevels,prepareDisplay}=await import('/src/features/assets/displayModel.ts');
- const {loadGlb}=await import('/src/features/assets/glbLoader.ts');
+ const {T,GLTFExporter,displayModel,addLevels,prepareDisplay,loadGlb}=window.benchmark;
  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
  const ctx=canvas.getContext('2d');
  for(let i=0;i<256;i++){ctx.fillStyle='rgb('+i+',120,210)';ctx.fillRect(i,0,1,256)}
@@ -44,4 +44,4 @@ try {
  return result;
  }));
  }finally{await browser.close()}
-}finally{await server.close()}
+}finally{server.httpServer.close()}

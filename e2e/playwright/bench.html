@@ -1,0 +1,9 @@
+<!doctype html>
+<title>StudioView V3 benchmark</title>
+<script type="module">
+import * as T from 'three';
+import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js';
+import {displayModel,addLevels,prepareDisplay} from '../../src/features/assets/displayModel';
+import {loadGlb} from '../../src/features/assets/glbLoader';
+window.benchmark={T,GLTFExporter,displayModel,addLevels,prepareDisplay,loadGlb};
+</script>
