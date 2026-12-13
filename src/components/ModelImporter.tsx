@@ -39,7 +39,7 @@ export function ModelImporter({ artworkId, onImported }: { artworkId: string | n
     <label>Importer un modèle GLB <input type="file" accept=".glb,model/gltf-binary" disabled={busy} onChange={(e) => {
       const file = e.target.files?.[0]; e.target.value = ''; if (file) void run(file);
     }} /></label>
-    <p className="muted small">GLB 2.0 autonome, sans extension obligatoire. Miniature provisoire.</p>
+    <p className="muted small">GLB 2.0 autonome, standard ou compressé Meshopt. Original conservé. Miniature provisoire.</p>
     {busy && <p role="status">Validation du modèle…</p>}
     {error && <p role="alert" className="error-box">{error}</p>}
   </div>;

@@ -15,5 +15,7 @@ describe('validation structurelle GLB', () => {
   it('accepte un en-tête autonome', () => expect(() => validateGlb(glb(base))).not.toThrow());
   it('refuse un fichier tronqué', () => expect(() => validateGlb(new ArrayBuffer(10))).toThrow());
   it('refuse les URI externes', () => expect(() => validateGlb(glb({ ...base, images: [{ uri: 'https://example.com/a.png' }] }))).toThrow());
-  it('refuse les extensions obligatoires', () => expect(() => validateGlb(glb({ ...base, extensionsRequired: ['KHR_draco_mesh_compression'] }))).toThrow());
+  it('accepte Meshopt autonome', () => expect(() => validateGlb(glb({ ...base, extensionsRequired: ['EXT_meshopt_compression'] }))).not.toThrow());
+  it('refuse Meshopt associé à une extension non supportée', () => expect(() => validateGlb(glb({ ...base, extensionsRequired: ['EXT_meshopt_compression', 'KHR_texture_basisu'] }))).toThrow());
+  it('refuse les extensions obligatoires non supportées', () => expect(() => validateGlb(glb({ ...base, extensionsRequired: ['KHR_draco_mesh_compression'] }))).toThrow());
 });

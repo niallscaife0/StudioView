@@ -11,6 +11,8 @@ import type { AlphaMask } from '../studio2d/compose';
 const blobCache = new Map<string, Promise<Blob>>();
 const bitmapCache = new Map<string, Promise<ImageBitmap>>();
 const MAX_BITMAPS = 12;
+const MAX_BLOBS = 48;
+const MAX_ALPHA_MASKS = 128;
 
 const readerIds = new WeakMap<MediaReader,number>();
 let nextReaderId=0;
@@ -25,7 +27,11 @@ export function loadBlob(repo: MediaReader, asset: Asset, which: 'original' | 't
   if (!p) {
     p = repo.getAssetBlob(asset, which);
     blobCache.set(k, p);
-    p.catch(() => blobCache.delete(k));
+    const pending = p;
+    p.catch(() => { if (blobCache.get(k) === pending) blobCache.delete(k); });
+    if (blobCache.size > MAX_BLOBS) blobCache.delete(blobCache.keys().next().value!);
+  } else {
+    blobCache.delete(k); blobCache.set(k, p);
   }
   return p;
 }
@@ -36,11 +42,14 @@ export function loadBitmap(repo: MediaReader, asset: Asset): Promise<ImageBitmap
   if (!p) {
     p = loadBlob(repo, asset, 'original').then((b) => createImageBitmap(b, { imageOrientation: 'from-image' }));
     bitmapCache.set(k, p);
-    p.catch(() => bitmapCache.delete(k));
+    const pending = p;
+    p.catch(() => { if (bitmapCache.get(k) === pending) bitmapCache.delete(k); });
     if (bitmapCache.size > MAX_BITMAPS) {
       const oldest = bitmapCache.keys().next().value as string;
       bitmapCache.delete(oldest);
     }
+  } else {
+    bitmapCache.delete(k); bitmapCache.set(k, p);
   }
   return p;
 }
@@ -130,6 +139,7 @@ export function alphaMaskFor(asset: Asset, bitmap: ImageBitmap): AlphaMask | nul
     }
   }
   alphaCache.set(asset.id, mask);
+  if (alphaCache.size > MAX_ALPHA_MASKS) alphaCache.delete(alphaCache.keys().next().value!);
   return mask;
 }
 
