@@ -432,3 +432,23 @@ label { font-size: 0.875rem; }
  .toasts{pointer-events:none;width:min(480px,calc(100% - 2rem))}
  .toasts button{pointer-events:auto}
 }
+
+/* Presentation controls stay inside the fullscreen element. */
+body:has(.room-expanded) {overflow:hidden}
+.room-view.room-expanded {
+  position:fixed; inset:0; z-index:10000; background:#212326;
+  width:100%; height:100%; height:100dvh; max-width:none; max-height:none;
+}
+.room-expanded .stage-tag,.room-expanded .room-hint {display:none}
+.room-tools,.room-zoom {
+  display:flex; position:absolute; z-index:5; gap:5px;
+  right:max(10px,env(safe-area-inset-right)); top:max(10px,env(safe-area-inset-top));
+}
+.room-tools:not(:empty) ~ .room-zoom {top:calc(max(10px,env(safe-area-inset-top)) + 52px)}
+.room-view .camera-controls .button {min-height:40px;min-width:40px;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 1px 5px #0002}
+.room-view .screen-toggle {background:#24272b;color:white;border:1px solid #ffffff50}
+.room-view .screen-toggle:hover {background:#41474d}
+.share-result {max-width:42rem;overflow-wrap:anywhere}
+.share-result input {width:100%;min-width:0;margin-bottom:12px}
+.share-result img {max-width:100%;height:auto;background:white}
+.share-result .button-row {flex-wrap:wrap}

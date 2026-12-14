@@ -22,6 +22,7 @@ interface Props {
   mediaReader: MediaReader;
   room: Room;
   mode: SpatialCameraMode;
+  onView?: (mode:'room'|'orbit')=>void;
   lighting: SceneLighting;
   orbitRef: MutableRefObject<OrbitState>;
   onOrbitChange?: (orbit: OrbitState) => void;
@@ -102,11 +103,55 @@ function disposeObject(o: THREE.Object3D) {
 
 /** Vue immersive à la première personne (Simulation 2,5D) : les photographies sont des panneaux à l'échelle déclarée. */
 export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function SpatialRenderer(
-  { mediaReader, room, mode, lighting, orbitRef, onOrbitChange, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
+  { mediaReader, room, mode, onView, lighting, orbitRef, onOrbitChange, placements, artworks, assets, selectedId, onSelect, silhouette, poseRef, poseStamp },
   ref,
 ) {
   const repo = mediaReader;
   const host = useRef<HTMLDivElement>(null);
+  const [expanded,setExpanded]=useState(false);
+  useEffect(()=>{
+    if(!expanded || !host.current) return;
+    const element=host.current;
+    element.focus({preventScroll:true});
+    const restore:HTMLElement[]=[];
+    for(let n:HTMLElement|null=element;n?.parentElement && n!==document.body;n=n.parentElement){
+      for(const child of Array.from(n.parentElement.children)){
+        if(child!==n && child instanceof HTMLElement && !child.inert){
+          child.inert=true;
+          restore.push(child);
+        }
+      }
+    }
+    function sync(){if(document.fullscreenElement!==element)setExpanded(false);}
+    function escape(e:KeyboardEvent){
+      if(e.key==='Escape'){
+        e.stopPropagation();
+        if(document.fullscreenElement===element) void document.exitFullscreen().catch(sync);
+        else setExpanded(false);
+      }
+    }
+    document.addEventListener('fullscreenchange',sync);
+    document.addEventListener('keydown',escape,true);
+    return ()=>{
+      document.removeEventListener('fullscreenchange',sync);
+      document.removeEventListener('keydown',escape,true);
+      restore.forEach(child=>{child.inert=false;});
+      element.focus({preventScroll:true});
+    };
+  },[expanded]);
+
+  function toggleScreen(){
+    const el=host.current;
+    if(!el)return;
+    if(expanded){
+      if(document.fullscreenElement===el) void document.exitFullscreen().catch(()=>setExpanded(false));
+      else setExpanded(false);
+    }else{
+      setExpanded(true);
+      // Fixed viewport fallback for browsers without element fullscreen.
+      if(document.fullscreenEnabled) void el.requestFullscreen?.().catch(()=>{});
+    }
+  }
   const three = useRef<{
     renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
     ambient: THREE.HemisphereLight; light: THREE.DirectionalLight; bounce: THREE.HemisphereLight;
@@ -598,6 +643,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, st.camera);
     const hit = ray.intersectObjects([...st.panels.children, ...st.models.children], true).find((h) => h.object.userData.placementId);
+    if(expanded)return;
     onSelect(hit ? (hit.object.userData.placementId as string) : null);
   }
 
@@ -614,7 +660,7 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
 
   return (
     <div
-      className="room-view"
+      className={expanded ? "room-view room-expanded" : "room-view"}
       ref={host}
       tabIndex={0}
       role="application"
@@ -638,7 +684,14 @@ export const SpatialRenderer = forwardRef<RoomViewHandle, Props>(function Spatia
       onWheel={(e) => { if (mode !== 'room') { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * Math.exp(-e.deltaY*0.001))) }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; } }}
     >
       <span className="stage-tag">{mode === 'room' ? 'Simulation spatiale' : mode === 'orbit' ? 'Orbitale orthographique' : 'Élévation depuis l’entrée'}</span>
-      {mode !== 'room' && <div className="camera-controls" style={{ position:'absolute', right:12, top:12, display:'flex', gap:4, zIndex:3 }}>
+      <div className="camera-controls room-tools">
+        {expanded && onView && <button type="button" className="button button-small" onClick={()=>{onView(mode==='room'?'orbit':'room');host.current?.focus();}}>{mode==='room'?'Orbitale':'Salle'}</button>}
+        {onView && mode!=='elevation' && <button type="button" className="button button-small screen-toggle" onClick={toggleScreen} aria-label={expanded?'Quitter le plein écran':'Plein écran'} title={expanded?'Quitter (Échap)':'Plein écran'}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={expanded?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6'}/></svg>
+          {expanded && 'Quitter'}
+        </button>}
+      </div>
+      {mode !== 'room' && <div className="camera-controls room-zoom">
         {[-1,1].map((d) => <button key={d} type="button" className="button button-small" aria-label={d > 0 ? 'Zoom avant' : 'Zoom arrière'} onClick={() => { orbitRef.current = { ...orbitRef.current, zoom: Math.max(0.2,Math.min(5,orbitRef.current.zoom * (d > 0 ? 1.2 : 1/1.2))) }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>{d > 0 ? '+' : '−'}</button>)}
         <button type="button" className="button button-small" onClick={() => { orbitRef.current = { ...DEFAULT_ORBIT }; onOrbitChange?.({...orbitRef.current}); if (three.current) three.current.dirty = true; }}>Recadrer</button>
       </div>}

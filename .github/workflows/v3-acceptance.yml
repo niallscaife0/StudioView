@@ -92,7 +92,7 @@ jobs:
       VITE_SUPABASE_URL: https://tslwqdgpanyocalecnnn.supabase.co
       VITE_SUPABASE_ANON_KEY: ${{ vars.V3_SUPABASE_PUBLIC_KEY }}
       VITE_STORAGE_BUCKET: media
-      VITE_ENABLE_SHARING: 'false'
+      VITE_ENABLE_SHARING: 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -127,3 +127,26 @@ jobs:
           current=$(git ls-remote origin refs/heads/recette/v3 | cut -f1)
           test "$current" = "$GITHUB_SHA" || { echo 'Obsolete recipe commit: refusing deployment'; exit 1; }
           npx --yes wrangler@4.50.0 versions deploy "${version_id}@100%" --yes --config wrangler.jsonc --name studioview-v3
+
+  hosted-visit:
+    needs: deploy-recipe
+    if: vars.V3_AUTH_TESTS_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: studioview-v3-recette
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm install --prefix e2e/playwright --no-package-lock --ignore-scripts --no-audit --no-fund
+      - run: npx --prefix e2e/playwright playwright install --with-deps chromium
+      - run: node scripts/check-publications.mjs
+        env:
+          HOSTED_V3: 'true'
+          SUPABASE_ANON_KEY: ${{ vars.V3_SUPABASE_PUBLIC_KEY }}
+          TEST_A_EMAIL: ${{ secrets.V3_TEST_A_EMAIL }}
+          TEST_A_PASSWORD: ${{ secrets.V3_TEST_A_PASSWORD }}
+          TEST_B_EMAIL: ${{ secrets.V3_TEST_B_EMAIL }}
+          TEST_B_PASSWORD: ${{ secrets.V3_TEST_B_PASSWORD }}

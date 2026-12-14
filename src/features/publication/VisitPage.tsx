@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router-dom';
 import {useEffect,useMemo,useState} from 'react';
 import {config} from '../../config';
 import {isShareToken} from '../../domain/shareToken';
@@ -5,7 +6,10 @@ import type {VisitorScene} from '../../domain/publication';
 import type {MediaReader} from '../../data/mediaReader';
 import {VisitorViewer} from './VisitorViewer';
 export function VisitPage(){
- const [token]=useState(()=>window.location.hash.slice(1));
+ const {hash}=useLocation();
+ return <Visit key={hash} token={hash.slice(1)}/>;
+}
+function Visit({token}:{token:string}){
  const [scene,setScene]=useState<VisitorScene|null>(null);
  const [error,setError]=useState('');
  const client=useMemo(()=>{

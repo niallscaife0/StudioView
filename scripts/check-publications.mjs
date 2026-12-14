@@ -39,11 +39,13 @@ try{
  const scene=await (await visit(pub.token)).json();assert.equal(scene.title,snapshot.title);assert.equal(scene.assets.length,1);assert.equal(scene.assets[0].id,assetId);assert.ok(!JSON.stringify(scene).includes('PRIVATE_SENTINEL'));assert.ok(!JSON.stringify(scene).includes(A.id));
  const bytes=Buffer.from(await (await visit(pub.token,{assetId,which:'original'})).arrayBuffer());assert.deepEqual(bytes,png);
  await visit(pub.token,{assetId:otherId,which:'original'},404);
+ if(env.HOSTED_V3==='true')await (await import('../e2e/playwright/hosted.mjs')).checkHosted(pub.token,false);
  const cross=await B.c.from('spatial_publications').select('id').eq('id',pub.id);assert.equal(cross.error,null);assert.equal(cross.data.length,0);
  const update=await B.c.from('spatial_publications').update({revoked_at:new Date().toISOString()}).eq('id',pub.id).select('id');assert.equal(update.error,null);assert.equal(update.data.length,0);
  const hijack=await B.c.from('spatial_publications').insert({archive_id:archiveId,token_hash:randomBytes(32).toString('hex')});assert.ok(hijack.error);
  await result(A.c.from('spatial_publications').update({revoked_at:new Date().toISOString()}).eq('id',pub.id).select('id').single());
  await visit(pub.token,{},404);await visit(pub.token,{assetId,which:'original'},404);
+ if(env.HOSTED_V3==='true')await (await import('../e2e/playwright/hosted.mjs')).checkHosted(pub.token,true);
  // Fixture expirée : insertion avec date de création passée et expiration passée mais postérieure à la création.
  const expired=randomBytes(32).toString('hex');
  await result(A.c.from('spatial_publications').insert({archive_id:archiveId,token_hash:createHash('sha256').update(expired).digest('hex'),created_at:'2025-01-01T00:00:00Z',expires_at:'2025-01-02T00:00:00Z'}));

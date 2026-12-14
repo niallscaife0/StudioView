@@ -402,7 +402,7 @@ function HangingEditor({ variant, variants, initialRoom, rooms, artworks, assets
             />
           ) : (
             <RoomView
-              ref={roomView} lighting={effectiveLighting} mode={view} orbitRef={orbitRef} poseStamp={pose} room={room} placements={placements} artworks={artworks} assets={assets}
+              ref={roomView} onView={switchView} lighting={effectiveLighting} mode={view} orbitRef={orbitRef} poseStamp={pose} room={room} placements={placements} artworks={artworks} assets={assets}
               selectedId={selectedId} onSelect={setSelectedId} silhouette={silhouette} poseRef={poseRef}
             />
           )}
